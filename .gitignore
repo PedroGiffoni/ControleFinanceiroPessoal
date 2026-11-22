@@ -1,0 +1,12 @@
+/.deps/
+*.lnk
+*.xlsx
+*.lock
+.env
+/.venv/
+/build/
+/dist/
+/dados/
+*.spec
+__pycache__/
+.pytest_cache/
