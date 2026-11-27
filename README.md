@@ -113,6 +113,7 @@ Para renovar os prints com dados fictícios:
 - O importador atende ao leiaute legado do projeto. Linhas ambíguas exigem revisão, e datas efetivas sem comprovação permanecem em aberto.
 - O saldo de caixa depende do saldo inicial e das datas efetivas das baixas. O movimento líquido no dashboard mostra entradas menos saídas do recorte.
 - A integração com IA permanece pendente. A execução atual é offline.
+- O Paru com imagens 2D é a direção visual aprovada e está na versão de desenvolvimento local. A versão publicada neste repositório ainda não inclui o Paru. O protótipo 3D foi reprovado na revisão.
 - Dados pessoais, backups, binários locais e credenciais ficam fora do repositório.
 
 Para contribuir, abra uma [issue](https://github.com/PedroGiffoni/ControleFinanceiroPessoal/issues) com passos de reprodução e use dados fictícios nos exemplos.
