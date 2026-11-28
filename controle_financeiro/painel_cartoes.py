@@ -1,5 +1,6 @@
 """Cadastro de cartões, consulta de faturas e registro de pagamentos."""
 
+from dataclasses import replace
 from datetime import date
 from typing import Callable
 
@@ -28,17 +29,20 @@ from PySide6.QtWidgets import (
 
 from .cartoes import (
     CompraCartao,
+    ExcedenteFatura,
     Fatura,
+    cartao_na_data,
+    compras_e_parcelas,
     editar_compra,
     faturas,
     mover_parcela,
-    primeiro_vencimento,
     ratear_principal,
-    registrar_compra,
     registrar_pagamento,
     salvar_cartao,
+    serie_assinatura,
 )
 from .dados import Base
+from .formularios import seletor_categoria
 
 
 def _moeda(centavos: int) -> str:
@@ -109,10 +113,11 @@ def _preencher(tabela: QTableWidget, linhas: list[tuple[str, ...]], monetarias: 
                 tabela.setItem(indice, coluna, item)
 
 
-class PainelCartoes(QWidget):
-    def __init__(self, ao_salvar: Callable[[Base], bool]):
+class PainelFaturas(QWidget):
+    def __init__(self, ao_salvar: Callable[[Base], bool], *, horizonte: date | None = None):
         super().__init__()
         self.ao_salvar = ao_salvar
+        self.horizonte = horizonte
         self.base = Base()
         self.faturas_visiveis = []
         self.parcelas_visiveis = []
@@ -127,15 +132,6 @@ class PainelCartoes(QWidget):
         rotulo.setBuddy(self.cartao)
         linha_cartao.addWidget(rotulo)
         linha_cartao.addWidget(self.cartao, 1)
-        cadastrar = QPushButton("Novo cartão")
-        cadastrar.clicked.connect(lambda: self._form_cartao(novo=True))
-        linha_cartao.addWidget(cadastrar)
-        self.editar_cartao = QPushButton("Editar cartão")
-        self.editar_cartao.clicked.connect(lambda: self._form_cartao())
-        linha_cartao.addWidget(self.editar_cartao)
-        self.adicionar_compra = QPushButton("Nova compra")
-        self.adicionar_compra.clicked.connect(lambda: self._form_compra())
-        linha_cartao.addWidget(self.adicionar_compra)
         layout.addLayout(linha_cartao)
 
         linha_fatura = QHBoxLayout()
@@ -204,10 +200,8 @@ class PainelCartoes(QWidget):
 
     def _atualizar_cartao(self, *_: int) -> None:
         cartao = self._cartao_atual()
-        self.editar_cartao.setEnabled(cartao is not None)
-        self.adicionar_compra.setEnabled(cartao is not None)
         self.faturas_visiveis = [
-            fatura for fatura in faturas(self.base) if cartao and fatura.cartao_id == cartao.id
+            fatura for fatura in faturas(self.base, horizonte=self.horizonte) if cartao and fatura.cartao_id == cartao.id
         ]
         atual = self.fatura.currentData()
         hoje = date.today()
@@ -226,7 +220,8 @@ class PainelCartoes(QWidget):
                 )
         compra_atual = self.compra.currentData()
         compras = [
-            compra for compra in self.base.compras if cartao and compra.cartao_id == cartao.id
+            compra for compra in compras_e_parcelas(self.base, self.horizonte)[0].values()
+            if cartao and compra.cartao_id == cartao.id
         ]
         with QSignalBlocker(self.compra):
             self.compra.clear()
@@ -241,6 +236,17 @@ class PainelCartoes(QWidget):
         indice = self.fatura.currentIndex()
         return self.faturas_visiveis[indice] if indice >= 0 else None
 
+    def selecionar_fatura(self, cartao_id: str, vencimento: date) -> bool:
+        indice_cartao = self.cartao.findData(cartao_id)
+        if indice_cartao < 0:
+            return False
+        self.cartao.setCurrentIndex(indice_cartao)
+        indice_fatura = self.fatura.findData(vencimento.isoformat())
+        if indice_fatura < 0:
+            return False
+        self.fatura.setCurrentIndex(indice_fatura)
+        return True
+
     def _atualizar_fatura(self, *_: int) -> None:
         fatura = self._fatura_atual()
         self.parcelas_visiveis = []
@@ -252,13 +258,16 @@ class PainelCartoes(QWidget):
                 f"{fatura.status}  ·  Total {_moeda(fatura.total_centavos)}  ·  "
                 f"Principal baixado {_moeda(fatura.principal_pago_centavos)}  ·  "
                 f"Em aberto {_moeda(fatura.saldo_centavos)}"
+                + (f"  ·  Crédito {_moeda(fatura.credito_centavos)}" if fatura.credito_centavos else "")
+                + (f"  ·  Renegociado {_moeda(sum(fatura.coberturas.values()))}" if fatura.vinculos else "")
             )
-            compras = {compra.id: compra for compra in self.base.compras}
+            compras, _ = compras_e_parcelas(self.base, self.horizonte)
             saldos = {compra_id: 0 for compra_id in compras}
             for ciclo in self.faturas_visiveis:
                 rateado = ratear_principal(ciclo)
+                coberto = ciclo.coberturas
                 for parcela in ciclo.parcelas:
-                    saldos[parcela.compra_id] += parcela.valor_centavos - rateado[parcela.id]
+                    saldos[parcela.compra_id] += parcela.valor_centavos - rateado[parcela.id] - coberto.get(parcela.id, 0)
             rateio = ratear_principal(fatura)
             filtrada = self.compra.currentData()
             if filtrada:
@@ -305,6 +314,7 @@ class PainelCartoes(QWidget):
 
     def _atualizar_acoes(self, *_: int) -> None:
         selecionada = 0 <= self.itens.currentRow() < len(self.parcelas_visiveis)
+        selecionada = selecionada and not serie_assinatura(self.parcelas_visiveis[self.itens.currentRow()].compra_id)
         self.editar_compra.setEnabled(selecionada)
         self.mover.setEnabled(selecionada)
 
@@ -315,6 +325,7 @@ class PainelCartoes(QWidget):
         atualizar: Callable[[], Base],
         *,
         confira_faturas: bool = False,
+        resolver_excedente: Callable[[], Base] | None = None,
     ) -> None:
         dialogo = QDialog(self)
         dialogo.setWindowTitle(titulo)
@@ -331,12 +342,30 @@ class PainelCartoes(QWidget):
         layout.addRow(botoes)
 
         def salvar() -> None:
+            anterior = self.base
             try:
                 nova = atualizar()
+            except ExcedenteFatura as erro:
+                if resolver_excedente is None:
+                    QMessageBox.warning(dialogo, titulo, str(erro))
+                    return
+                escolha = QMessageBox.question(
+                    dialogo, "Manter crédito na fatura",
+                    f"{erro}\n\nManter o valor excedente como crédito na fatura original? "
+                    "O pagamento real será preservado. O crédito aparecerá separado do saldo a pagar.",
+                    QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                    QMessageBox.StandardButton.Cancel,
+                )
+                if escolha != QMessageBox.StandardButton.Yes:
+                    return
+                nova = resolver_excedente()
             except ValueError as erro:
                 QMessageBox.warning(dialogo, titulo, str(erro))
                 return
             if confira_faturas and not self._confirmar_impacto(dialogo, nova):
+                return
+            if self.base is not anterior:
+                QMessageBox.warning(dialogo, titulo, "A base foi atualizada. Confira os dados antes de salvar novamente.")
                 return
             if self.ao_salvar(nova):
                 if self.base is not nova:
@@ -349,28 +378,45 @@ class PainelCartoes(QWidget):
 
     def _form_cartao(self, *, novo: bool = False) -> None:
         cartao = None if novo else self._cartao_atual()
+        ciclo = _campo_data(date.today().replace(day=1))
+        ciclo.setDisplayFormat("MM/yyyy")
         nome = QLineEdit(cartao.nome if cartao else "")
-        fechamento = _campo_contagem(cartao.dia_fechamento if cartao else 10, 31)
-        vencimento = _campo_contagem(cartao.dia_vencimento if cartao else 20, 31)
+        vigente = cartao_na_data(self.base, cartao, date.today()) if cartao else None
+        fechamento = _campo_contagem(vigente.dia_fechamento if vigente else 10, 31)
+        vencimento = _campo_contagem(vigente.dia_vencimento if vigente else 20, 31)
         nota = QLabel(
             "Compras no fechamento entram na fatura atual. Dias ausentes usam o último dia do mês."
-            if novo else "As novas compras usam os dias atualizados. As faturas já atribuídas são preservadas."
+            if novo else "A regra vale para compras com data a partir do mês selecionado. "
+            "As parcelas já atribuídas mantêm seus vencimentos."
         )
         nota.setWordWrap(True)
+        campos = [("Nome", nome), ("Dia de fechamento", fechamento), ("Dia de vencimento", vencimento)]
+        if cartao:
+            def carregar_ciclo(data):
+                regra = cartao_na_data(self.base, cartao, data.toPython().replace(day=1))
+                fechamento.setValue(regra.dia_fechamento)
+                vencimento.setValue(regra.dia_vencimento)
+
+            ciclo.dateChanged.connect(carregar_ciclo)
+            campos.insert(1, ("A partir do mês da compra", ciclo))
+        campos.append(("", nota))
         self._formulario(
             "Novo cartão" if novo else "Editar cartão",
-            [("Nome", nome), ("Dia de fechamento", fechamento), ("Dia de vencimento", vencimento), ("", nota)],
+            campos,
             lambda: salvar_cartao(
                 self.base, nome.text(), fechamento.value(), vencimento.value(), id=cartao.id if cartao else "",
+                inicio=ciclo.date().toPython() if cartao else None,
             ),
         )
 
     def _abrir_edicao_compra(self) -> None:
+        if not self.editar_compra.isEnabled():
+            return
         parcela = self.parcelas_visiveis[self.itens.currentRow()]
         compra = next(item for item in self.base.compras if item.id == parcela.compra_id)
         self._form_compra(compra)
 
-    def _form_compra(self, compra: CompraCartao | None = None) -> None:
+    def _form_compra(self, compra: CompraCartao) -> None:
         cartao = self._cartao_atual()
         if cartao is None:
             return
@@ -378,70 +424,55 @@ class PainelCartoes(QWidget):
         data_compra = _campo_data(compra.data_compra if compra else date.today())
         valor = _campo_moeda(compra.valor_centavos if compra else 0)
         quantidade = _campo_contagem(compra.quantidade_parcelas if compra else 1, 999)
-        categoria = QComboBox()
-        categoria.setEditable(True)
-        categoria.addItems((
-            "", "Lanches/Passeios", "Compras", "Supermercado", "Assinaturas",
-            "Educação", "Dívidas", "Consertos e urgências", "Investimento",
-        ))
-        if compra:
-            categoria.setCurrentText(compra.categoria)
         essencial = QComboBox()
+        essencial.addItem("Selecione", None)
         essencial.addItem("Não essencial", False)
         essencial.addItem("Essencial", True)
-        if compra and compra.essencial:
-            essencial.setCurrentIndex(1)
+        essencial.setCurrentIndex(essencial.findData(compra.essencial))
+        categoria, valor_categoria = seletor_categoria(
+            essencial, atual=compra.categoria, classe_original=compra.essencial,
+        )
         tags = QLineEdit(compra.tags if compra else "")
         tags.setPlaceholderText("Ex.: Contas de casa, Assinaturas")
         recalcular = QCheckBox("Recalcular as datas de vencimento pela data da compra")
-        previa = QLabel()
-
-        def atualizar_previa() -> None:
-            try:
-                vencimento = primeiro_vencimento(cartao, data_compra.date().toPython())
-                previa.setText(_data(vencimento))
-            except ValueError:
-                previa.setText("Data fora do calendário aceito")
 
         campos = [
             ("Descrição", descricao), ("Data da compra", data_compra), ("Valor total", valor),
-            ("Número de parcelas", quantidade), ("Categoria", categoria),
-            ("Essencialidade", essencial), ("Tags", tags),
+            ("Número de parcelas", quantidade), ("Essencialidade", essencial),
+            ("Categoria", categoria), ("Tags", tags),
         ]
-        if compra:
-            campos.append(("", recalcular))
-        else:
-            campos.append(("Primeira fatura", previa))
-            data_compra.dateChanged.connect(atualizar_previa)
-            atualizar_previa()
+        campos.append(("", recalcular))
 
-        def candidato() -> Base:
+        def candidato(manter_credito=False) -> Base:
             valores = {
                 "descricao": descricao.text(),
                 "data_compra": data_compra.date().toPython(),
                 "valor_centavos": _centavos(valor),
                 "quantidade_parcelas": quantidade.value(),
-                "categoria": categoria.currentText(),
+                "categoria": valor_categoria(),
                 "essencial": essencial.currentData(),
                 "tags": tags.text(),
             }
-            if compra:
-                return editar_compra(self.base, compra.id, recalcular=recalcular.isChecked(), **valores)
-            return registrar_compra(self.base, cartao_id=cartao.id, **valores)
+            return editar_compra(self.base, compra.id, recalcular=recalcular.isChecked(),
+                                 manter_credito=manter_credito, **valores)
 
-        self._formulario("Editar compra" if compra else "Nova compra", campos, candidato, confira_faturas=bool(compra))
+        self._formulario("Editar compra", campos, candidato, confira_faturas=True,
+                         resolver_excedente=lambda: candidato(True))
 
     def _form_mover(self) -> None:
         parcela = self.parcelas_visiveis[self.itens.currentRow()]
         vencimento = _campo_data(parcela.vencimento)
         seguintes = QCheckBox("Mover esta parcela e as seguintes")
+        def candidato(manter_credito=False):
+            return mover_parcela(self.base, parcela.id, vencimento.date().toPython(),
+                                 seguintes=seguintes.isChecked(), manter_credito=manter_credito)
+
         self._formulario(
             "Mover parcela",
             [("Novo vencimento", vencimento), ("", seguintes)],
-            lambda: mover_parcela(
-                self.base, parcela.id, vencimento.date().toPython(), seguintes=seguintes.isChecked(),
-            ),
+            candidato,
             confira_faturas=True,
+            resolver_excedente=lambda: candidato(True),
         )
 
     def _form_pagamento(self) -> None:
@@ -477,9 +508,10 @@ class PainelCartoes(QWidget):
         )
 
     def _confirmar_impacto(self, dialogo: QDialog, nova: Base) -> bool:
-        antigas = {(item.cartao_id, item.vencimento): item for item in faturas(self.base)}
-        propostas = {(item.cartao_id, item.vencimento): item for item in faturas(nova)}
-        compras = {item.id: item.descricao for item in nova.compras}
+        antigas = {(item.cartao_id, item.vencimento): item for item in faturas(self.base, horizonte=self.horizonte)}
+        propostas = {(item.cartao_id, item.vencimento): item for item in faturas(nova, horizonte=self.horizonte)}
+        compras = {item.id: item.descricao for item in compras_e_parcelas(self.base, self.horizonte)[0].values()}
+        compras.update({item.id: item.descricao for item in compras_e_parcelas(nova, self.horizonte)[0].values()})
         mudancas = []
         for chave, antiga in antigas.items():
             if not antiga.principal_pago_centavos or chave not in propostas:
@@ -511,3 +543,54 @@ class PainelCartoes(QWidget):
         aviso.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
         aviso.setDefaultButton(QMessageBox.StandardButton.No)
         return aviso.exec() == QMessageBox.StandardButton.Yes
+
+class PainelCartoes(PainelFaturas):
+    """Cadastro de cartões, separado das operações de fatura."""
+
+    def _montar(self) -> None:
+        layout = QVBoxLayout(self)
+        linha = QHBoxLayout()
+        self.cartao = QComboBox()
+        rotulo = QLabel("Cartão")
+        rotulo.setBuddy(self.cartao)
+        linha.addWidget(rotulo)
+        linha.addWidget(self.cartao, 1)
+        novo = QPushButton("Novo cartão")
+        novo.clicked.connect(lambda: self._form_cartao(novo=True))
+        linha.addWidget(novo)
+        self.editar_cartao = QPushButton("Editar cartão")
+        self.editar_cartao.clicked.connect(lambda: self._form_cartao())
+        linha.addWidget(self.editar_cartao)
+        self.excluir = QPushButton("Excluir cartão")
+        self.excluir.clicked.connect(self._excluir_cartao)
+        linha.addWidget(self.excluir)
+        layout.addLayout(linha)
+        self.resumo = QLabel()
+        layout.addWidget(self.resumo)
+        layout.addStretch()
+        self.cartao.currentIndexChanged.connect(self._atualizar_cartao)
+
+    def _atualizar_cartao(self, *_: int) -> None:
+        cartao = self._cartao_atual()
+        self.editar_cartao.setEnabled(cartao is not None)
+        self.excluir.setEnabled(cartao is not None)
+        vigente = cartao_na_data(self.base, cartao, date.today()) if cartao else None
+        self.resumo.setText(
+            f"Fechamento no dia {vigente.dia_fechamento} · vencimento no dia {vigente.dia_vencimento}"
+            if vigente else "Nenhum cartão cadastrado."
+        )
+
+    def _excluir_cartao(self):
+        cartao = self._cartao_atual()
+        if cartao is None:
+            return
+        if any(item.cartao_id == cartao.id for item in (
+            *self.base.compras, *self.base.pagamentos_fatura, *self.base.lancamentos, *self.base.recorrencias,
+        )):
+            QMessageBox.warning(self, "Excluir cartão", "Este cartão tem compras ou pagamentos no histórico.")
+            return
+        if QMessageBox.question(self, "Excluir cartão", f"Excluir {cartao.nome}?") == QMessageBox.StandardButton.Yes:
+            self.ao_salvar(replace(
+                self.base, cartoes=[item for item in self.base.cartoes if item.id != cartao.id],
+                ciclos_cartao=[item for item in self.base.ciclos_cartao if item.cartao_id != cartao.id],
+            ))

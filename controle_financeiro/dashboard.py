@@ -72,11 +72,12 @@ def intervalo_anual(inicio: date, fim: date, ano: int, completo: bool) -> tuple[
 
 
 def consultar(base: Base, inicio: date, fim: date, filtro: Filtro) -> list[Lancamento]:
+    cartoes = {item.id: item.nome for item in base.cartoes}
     return [lancamento for lancamento in lancamentos_do_periodo(base, inicio, fim)
-            if _corresponde(lancamento, filtro)]
+            if _corresponde(lancamento, filtro, cartoes)]
 
 
-def _corresponde(lancamento: Lancamento, filtro: Filtro) -> bool:
+def _corresponde(lancamento: Lancamento, filtro: Filtro, cartoes: dict[str, str]) -> bool:
     if lancamento.cancelado or (filtro.tipo and lancamento.tipo != filtro.tipo):
         return False
     if filtro.categoria and categoria_de(lancamento) != filtro.categoria:
@@ -85,7 +86,8 @@ def _corresponde(lancamento: Lancamento, filtro: Filtro) -> bool:
     if filtro.essencialidade and lancamento.essencial is not essencialidades[filtro.essencialidade]:
         return False
     cartao = forma_cartao(lancamento)
-    if filtro.cartao and (not cartao or lancamento.origem != filtro.cartao):
+    nome_cartao = cartoes.get(lancamento.cartao_id) if lancamento.cartao_id else lancamento.origem
+    if filtro.cartao and (not cartao or nome_cartao != filtro.cartao):
         return False
     if filtro.grupo == "cartao":
         return cartao
@@ -100,14 +102,14 @@ def _corresponde(lancamento: Lancamento, filtro: Filtro) -> bool:
 
 
 def forma_cartao(lancamento: Lancamento) -> bool:
-    return _normalizar(lancamento.forma) == "cartao"
+    return bool(lancamento.cartao_id) or _normalizar(lancamento.forma) == "cartao"
 
 
 def calcular_totais(lancamentos: list[Lancamento]) -> Totais:
     previstos = defaultdict(int)
     realizados = defaultdict(int)
     for lancamento in lancamentos:
-        previstos[lancamento.tipo] += lancamento.previsto_centavos or 0
+        previstos[lancamento.tipo] += lancamento.previsto_liquido_centavos or 0
         realizados[lancamento.tipo] += lancamento.realizado_centavos or 0
     return Totais(previstos["Receita"], realizados["Receita"], previstos["Despesa"], realizados["Despesa"])
 
@@ -132,7 +134,7 @@ def composicao(lancamentos: list[Lancamento], tipo: str, realizado: bool) -> lis
     valores = defaultdict(int)
     for lancamento in lancamentos:
         if lancamento.tipo == tipo:
-            valor = lancamento.realizado_centavos if realizado else lancamento.previsto_centavos
+            valor = lancamento.realizado_centavos if realizado else lancamento.previsto_liquido_centavos
             if valor is not None:
                 valores[categoria_de(lancamento)] += valor
     return sorted(valores.items(), key=lambda par: (-abs(par[1]), par[0].casefold()))
@@ -150,3 +152,12 @@ def juros(base: Base, inicio: date, fim: date) -> list[Juro]:
                    for pagamento in base.pagamentos_fatura
                    if inicio <= pagamento.data_pagamento <= fim and pagamento.juros_centavos)
     return sorted(eventos, key=lambda evento: (evento.data, evento.descricao.casefold()))
+
+
+def juros_previstos(base: Base, inicio: date, fim: date) -> list[Juro]:
+    parcelas = {item.id: item.juros_centavos for item in base.parcelas_acordo}
+    return sorted(
+        (Juro(item.data, item.descricao, parcelas[item.id]) for item in base.lancamentos
+         if not item.cancelado and inicio <= item.data <= fim and parcelas.get(item.id)),
+        key=lambda item: (item.data, item.descricao.casefold()),
+    )

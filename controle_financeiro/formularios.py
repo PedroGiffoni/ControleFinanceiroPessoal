@@ -1,6 +1,5 @@
 """Campos para operações do fluxo de caixa e da revisão do histórico."""
 
-import re
 from datetime import date
 from decimal import Decimal
 
@@ -10,14 +9,48 @@ from PySide6.QtWidgets import (
     QLineEdit, QMessageBox, QSpinBox,
 )
 
+from .categorias import CATEGORIAS
 
-def centavos(texto: str) -> int:
-    texto = texto.removeprefix("R$").strip().replace("−", "-")
-    if re.fullmatch(r"-?(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d{1,2})?", texto):
-        texto = texto.replace(".", "").replace(",", ".")
-    elif not re.fullmatch(r"-?\d+\.\d{1,2}", texto):
-        raise ValueError("Informe um valor com até duas casas decimais, como 123,45.")
-    return int(Decimal(texto) * 100)
+
+def seletor_categoria(essencial, *, tipo=None, atual="", classe_original=None):
+    campo = QComboBox()
+    campo.setAccessibleName("Categoria")
+    anterior = None
+    escolhas = {}
+
+    def atualizar():
+        nonlocal anterior
+        if anterior is not None:
+            escolhas[anterior] = campo.currentText() if campo.isEditable() else campo.currentData()
+        receita = tipo is not None and tipo.currentData() == "Receita"
+        classe = essencial.currentData()
+        anterior = ("receita",) if receita else ("despesa", classe)
+        inicial = atual if receita or classe is classe_original else ""
+        selecionada = escolhas.get(anterior, inicial)
+        campo.clear()
+        campo.setEditable(receita)
+        if receita:
+            campo.setEnabled(True)
+            campo.setEditText(selecionada or "")
+            return
+        campo.addItem("Selecione a categoria", "")
+        for nome in CATEGORIAS.get(classe, ()):
+            campo.addItem(nome, nome)
+        if inicial and campo.findData(inicial) < 0:
+            campo.addItem(inicial, inicial)
+        campo.setCurrentIndex(max(0, campo.findData(selecionada)))
+        campo.setEnabled(classe is not None or bool(inicial))
+
+    def valor():
+        return campo.currentText().strip() if campo.isEditable() else campo.currentData() or ""
+
+    essencial.currentIndexChanged.connect(atualizar)
+    if tipo is not None:
+        essencial.setEnabled(tipo.currentData() == "Despesa")
+        tipo.currentIndexChanged.connect(lambda: essencial.setEnabled(tipo.currentData() == "Despesa"))
+        tipo.currentIndexChanged.connect(atualizar)
+    atualizar()
+    return campo, valor
 
 
 def valor_editavel(valor: int | None) -> str:

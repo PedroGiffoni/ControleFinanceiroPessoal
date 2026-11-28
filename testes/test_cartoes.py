@@ -102,6 +102,24 @@ class CartoesTest(unittest.TestCase):
             mover_parcela(parcial, id_primeira, date(2027, 1, 20))
         self.assertEqual(faturas(parcial)[0].saldo_centavos, 18_000)
         self.assertEqual(parcial.parcelas[0].vencimento, self.vence_em)
+        com_credito = mover_parcela(parcial, id_primeira, date(2027, 1, 20), manter_credito=True)
+        original = faturas(com_credito)[0]
+        self.assertEqual(original.credito_centavos, 2000)
+        self.assertEqual(original.saldo_centavos, 0)
+        self.assertEqual(ratear_principal(original), {})
+        self.assertEqual(com_credito.pagamentos_fatura, parcial.pagamentos_fatura)
+
+    def test_agendamento_de_ciclo_preserva_parcelas_e_aplica_por_data_da_compra(self):
+        base = self._comprar(self.base, "Compra anterior", 1000)
+        cartao = base.cartoes[0]
+        editada = salvar_cartao(base, cartao.nome, 18, 25, id=cartao.id, inicio=date(2027, 1, 1))
+        self.assertEqual(editada.parcelas, base.parcelas)
+        for dia, vence in [(date(2026, 12, 18), date(2027, 1, 20)),
+                           (date(2027, 1, 18), date(2027, 1, 25)),
+                           (date(2027, 1, 19), date(2027, 2, 25))]:
+            nova = registrar_compra(editada, cartao_id=cartao.id, descricao="Compra", data_compra=dia,
+                                    valor_centavos=100, quantidade_parcelas=1)
+            self.assertEqual(nova.parcelas[-1].vencimento, vence)
 
     def test_edicao_da_data_pode_preservar_ou_recalcular_o_vencimento(self):
         base = self._comprar(self.base, "Compra", 1000)

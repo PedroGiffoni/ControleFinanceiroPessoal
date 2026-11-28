@@ -1,6 +1,6 @@
 param(
     [string]$Python = 'python',
-    [string]$DistPath = (Join-Path $PSScriptRoot 'dist/painel-financeiro')
+    [string]$DistPath = (Join-Path $PSScriptRoot 'dist/conta-certa')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -22,6 +22,7 @@ try {
     $env:PATH = @((Split-Path -Parent $pythonExe), (Join-Path $env:SystemRoot 'System32'), $env:SystemRoot) -join [IO.Path]::PathSeparator
 
     & $pythonExe -m PyInstaller --clean --noconfirm --onedir --windowed --exclude-module numpy --name ControleFinanceiro `
+        --add-data "$(Join-Path $PSScriptRoot 'controle_financeiro/assets'):controle_financeiro/assets" `
         --distpath $distPath --workpath $buildPath --specpath $buildPath $entryPoint
     if ($LASTEXITCODE -ne 0) {
         throw "O PyInstaller encerrou com codigo $LASTEXITCODE."

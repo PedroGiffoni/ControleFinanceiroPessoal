@@ -4,22 +4,27 @@ from __future__ import annotations
 
 from calendar import monthrange
 from datetime import date
+from pathlib import Path
 
 from PySide6.QtCore import QDate, QEasingCurve, QLineF, QRectF, QSignalBlocker, Qt, QVariantAnimation
 from PySide6.QtGui import QBrush, QColor, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QAbstractItemView, QComboBox, QDateEdit, QGridLayout, QHBoxLayout, QHeaderView,
-    QLabel, QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
+    QAbstractItemView, QComboBox, QDateEdit, QFileDialog, QGridLayout, QHBoxLayout, QHeaderView,
+    QLabel, QMessageBox, QPushButton, QStackedWidget, QTabWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
 from .dados import Base, Lancamento
+from .categorias import CATEGORIAS
+from .movimento import Transicao
 from .dashboard import (
     Filtro, Totais, calcular_totais, categoria_de, composicao, consultar, evolucao,
-    forma_cartao, intervalo_anual, juros, periodo,
+    forma_cartao, intervalo_anual, juros, juros_previstos, periodo,
 )
 
 
 SERIES = ("Entradas previstas", "Entradas realizadas", "Saídas previstas", "Saídas realizadas")
+MESES = ("Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+         "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro")
 COLUNAS_LANCAMENTOS = ("Data", "Descrição", "Tipo", "Categoria", "Previsto", "Realizado", "Situação")
 PADRAO = {"painel": "#FFFFFF", "texto": "#132535", "borda": "#C5D5E4",
           "receita": "#176147", "despesa": "#9F3146"}
@@ -108,7 +113,7 @@ class GraficoAnimado(QWidget):
         self.reduzir_movimento = False
         self.progresso = 1.0
         self.animacao = QVariantAnimation(self)
-        self.animacao.setDuration(360)
+        self.animacao.setDuration(480)
         self.animacao.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.animacao.setStartValue(0.0)
         self.animacao.setEndValue(1.0)
@@ -117,6 +122,10 @@ class GraficoAnimado(QWidget):
     def _avancar(self, progresso):
         self.progresso = progresso
         self.update()
+
+    def _progresso_do_item(self, indice, quantidade):
+        atraso = 0.25 * indice / max(1, quantidade - 1)
+        return min(1.0, max(0.0, (self.progresso - atraso) / 0.75))
 
     def redesenhar(self):
         self.animacao.stop()
@@ -145,6 +154,9 @@ class Barras(GraficoAnimado):
             return
         indice = int(deslocamento / largura * len(self.grupos))
         rotulo, totais = self.grupos[indice]
+        if self.modo == "saldo":
+            self.setToolTip(f"{rotulo}\nCaixa projetado {_moeda(totais.entradas_realizadas)}")
+            return
         linhas = [f"{serie} {_moeda(valor)}" for serie, valor in zip(SERIES, totais.series(), strict=True)]
         self.setToolTip("\n".join((rotulo, *linhas)))
 
@@ -156,6 +168,8 @@ class Barras(GraficoAnimado):
             painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "Sem valores para exibir")
             return
         def serie(totais):
+            if self.modo == "saldo":
+                return (totais.entradas_realizadas,)
             if self.modo == "linhas":
                 return (totais.entradas_realizadas, totais.saidas_realizadas)
             if self.modo == "liquido":
@@ -176,17 +190,24 @@ class Barras(GraficoAnimado):
         painter.setPen(QColor(self.cores["borda"]))
         painter.drawLine(QLineF(area.left(), linha_zero, area.right(), linha_zero))
         anteriores = {}
+        revelado_ate = area.left() + area.width() * self.progresso
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         for indice, (rotulo, totais) in enumerate(self.grupos):
             meio = area.left() + (indice + 0.5) * largura_grupo
+            progresso_item = self._progresso_do_item(indice, len(self.grupos))
             for indice_serie, valor in enumerate(serie(totais)):
                 if self.modo == "linhas":
                     cor = QColor("#4C9BB9" if indice_serie == 0 else "#D45A9C")
-                    ponto = (meio, linha_zero - valor * altura * self.progresso)
+                    ponto = (meio, linha_zero - valor * altura)
                     painter.setPen(QPen(cor, 2))
                     if indice_serie in anteriores:
-                        painter.drawLine(QLineF(*anteriores[indice_serie], *ponto))
-                    painter.drawEllipse(QRectF(ponto[0] - 2, ponto[1] - 2, 4, 4))
+                        x, y = anteriores[indice_serie]
+                        if revelado_ate > x:
+                            proporcao = min(1.0, (revelado_ate - x) / largura_grupo)
+                            painter.drawLine(QLineF(x, y, x + proporcao * (ponto[0] - x),
+                                                   y + proporcao * (ponto[1] - y)))
+                    if meio <= revelado_ate:
+                        painter.drawEllipse(QRectF(ponto[0] - 2, ponto[1] - 2, 4, 4))
                     anteriores[indice_serie] = ponto
                     continue
                 if valor == 0:
@@ -194,12 +215,12 @@ class Barras(GraficoAnimado):
                 cor = QColor(self.cores["receita" if indice_serie < 2 else "despesa"])
                 estilo = Qt.BrushStyle.BDiagPattern if indice_serie % 2 == 0 else Qt.BrushStyle.SolidPattern
                 x = meio + (indice_serie - 2) * largura_barra
-                if self.modo == "liquido":
+                if self.modo in ("liquido", "saldo"):
                     cor = QColor("#4C9BB9" if valor > 0 else "#D45A9C")
                     estilo = Qt.BrushStyle.SolidPattern
                     x = meio - largura_barra / 2
-                y = linha_zero - max(0, valor) * altura * self.progresso
-                painter.fillRect(QRectF(x, y, max(1.0, largura_barra - 1), abs(valor) * altura * self.progresso),
+                y = linha_zero - max(0, valor) * altura * progresso_item
+                painter.fillRect(QRectF(x, y, max(1.0, largura_barra - 1), abs(valor) * altura * progresso_item),
                                  QBrush(cor, estilo))
             if indice % passo_legenda == 0:
                 painter.setPen(QColor(self.cores["texto"]))
@@ -236,7 +257,8 @@ class RankingCategorias(GraficoAnimado):
             painter.setPen(QColor(self.cores["texto"]))
             painter.drawText(QRectF(6, y, largura, altura * 0.52), Qt.AlignmentFlag.AlignVCenter,
                              painter.fontMetrics().elidedText(categoria, Qt.TextElideMode.ElideRight, int(largura)))
-            painter.fillRect(QRectF(6, y + altura * 0.62, largura * abs(valor) / maior * self.progresso,
+            progresso_item = self._progresso_do_item(indice, len(partes))
+            painter.fillRect(QRectF(6, y + altura * 0.62, largura * abs(valor) / maior * progresso_item,
                                     altura * 0.22), _cor_categoria(indice))
 
 
@@ -248,6 +270,9 @@ class PainelDashboard(QWidget):
         self.lancamentos_comparacao: list[list[Lancamento]] = [[], []]
         hoje = date.today()
         self.ano, self.mes, self.tipo = hoje.year, hoje.month, ""
+        self.periodo_lateral = None
+        self.reduzir_movimento = False
+        self.transicao = Transicao(self)
         self._montar()
 
     def _montar(self) -> None:
@@ -259,6 +284,17 @@ class PainelDashboard(QWidget):
         self.dia.setAccessibleName("Dia da consulta")
         self.dia.setDisplayFormat("dd/MM/yyyy")
         self.dia.setCalendarPopup(True)
+        self.ano_consulta = _seletor((), "Ano da consulta")
+        self.mes_consulta = _seletor((), "Mês e ano da consulta")
+        self.seletor_periodo = QStackedWidget()
+        self.controles_periodo = {
+            "anual": ("Ano", self.ano_consulta),
+            "mensal": ("Mês", self.mes_consulta),
+            "diaria": ("Dia", self.dia),
+        }
+        for _, controle in self.controles_periodo.values():
+            self.seletor_periodo.addWidget(controle)
+        self.rotulo_periodo = QLabel()
         self.categoria = _seletor((("Todas", ""),), "Categoria")
         self.essencialidade = _seletor((
             ("Todas", ""), ("Essenciais", "essencial"), ("Não essenciais", "nao_essencial"),
@@ -269,17 +305,22 @@ class PainelDashboard(QWidget):
         ), "Grupo")
         self.cartao = _seletor((("Todos", ""),), "Cartão")
         for indice, (titulo, controle) in enumerate((
-            ("Visão", self.escala), ("Dia", self.dia), ("Categoria", self.categoria),
+            ("Visão", self.escala), ("", self.seletor_periodo), ("Categoria", self.categoria),
             ("Essencialidade", self.essencialidade), ("Grupo", self.grupo), ("Cartão", self.cartao),
         )):
-            rotulo = QLabel(titulo)
+            rotulo = QLabel(titulo) if titulo else self.rotulo_periodo
             rotulo.setBuddy(controle)
             filtros.addWidget(rotulo, indice // 3, (indice % 3) * 2)
             filtros.addWidget(controle, indice // 3, (indice % 3) * 2 + 1)
             filtros.setColumnStretch((indice % 3) * 2 + 1, 1)
         layout.addLayout(filtros)
         self.periodo_label = QLabel()
-        layout.addWidget(self.periodo_label)
+        linha_periodo = QHBoxLayout()
+        linha_periodo.addWidget(self.periodo_label, 1)
+        exportar = QPushButton("Exportar recorte")
+        exportar.clicked.connect(self._exportar)
+        linha_periodo.addWidget(exportar)
+        layout.addLayout(linha_periodo)
         self.abas = QTabWidget()
         self.abas.addTab(self._visao_geral(), "Visão geral")
         self.lista = _tabela(COLUNAS_LANCAMENTOS, 1)
@@ -289,15 +330,19 @@ class PainelDashboard(QWidget):
         self.abas.currentChanged.connect(self._animar_graficos_visiveis)
         layout.addWidget(self.abas, 1)
 
-        for controle in (self.escala, self.categoria, self.essencialidade, self.grupo, self.cartao):
+        for controle in (self.escala, self.categoria, self.grupo, self.cartao):
             controle.currentIndexChanged.connect(self._recalcular)
-        self.dia.dateChanged.connect(self._recalcular)
+        self.essencialidade.currentIndexChanged.connect(self._alterar_essencialidade)
+        self.dia.dateChanged.connect(lambda dia: self._escolher_data(dia.toPython()))
+        self.mes_consulta.currentIndexChanged.connect(self._escolher_mes)
+        self.ano_consulta.currentIndexChanged.connect(self._escolher_ano)
 
     def _visao_geral(self) -> QWidget:
         pagina = QWidget()
         layout = QVBoxLayout(pagina)
         faixa = QHBoxLayout()
         self.indicadores = []
+        self.cartoes_indicadores = []
         for titulo, tom in (("Entradas", "receita"), ("Saídas", "despesa"), ("Movimento líquido", "saldo")):
             painel, conteudo = _painel_relatorio()
             conteudo.addWidget(QLabel(titulo))
@@ -310,6 +355,7 @@ class PainelDashboard(QWidget):
             conteudo.addWidget(previsao)
             faixa.addWidget(painel, 1)
             self.indicadores.append((valor, previsao))
+            self.cartoes_indicadores.append(painel)
         layout.addLayout(faixa)
         regioes = QHBoxLayout()
         coluna = QVBoxLayout()
@@ -393,7 +439,7 @@ class PainelDashboard(QWidget):
         self.resumo_juros = QLabel()
         self.resumo_juros.setWordWrap(True)
         layout.addWidget(self.resumo_juros)
-        self.lista_juros = _tabela(("Data da baixa", "Lançamento ou fatura", "Juros"), 1)
+        self.lista_juros = _tabela(("Data", "Lançamento ou fatura", "Tipo", "Juros"), 1)
         layout.addWidget(self.lista_juros, 1)
         return pagina
 
@@ -403,30 +449,51 @@ class PainelDashboard(QWidget):
             grafico.update()
 
     def definir_movimento_reduzido(self, reduzir: bool):
+        self.reduzir_movimento = reduzir
+        if reduzir:
+            self.transicao.finalizar()
         for grafico in (self.barras, self.barras_liquido, self.pizza, self.barras_comparacao):
             grafico.reduzir_movimento = reduzir
             if reduzir:
                 grafico.redesenhar()
 
     def _animar_graficos_visiveis(self, _indice: int):
+        if self.reduzir_movimento or not self.isVisible():
+            return
+        if self.abas.currentIndex() == 0:
+            self.transicao.exibir_em_sequencia(self.cartoes_indicadores, inicio=0.64, intervalo=55)
+        else:
+            self.transicao.exibir(self.abas.currentWidget())
         for grafico in (self.barras, self.barras_liquido, self.pizza, self.barras_comparacao):
             if grafico.isVisible():
                 grafico.redesenhar()
 
+    def animar_entrada(self):
+        self._animar_graficos_visiveis(self.abas.currentIndex())
+
+    def finalizar_transicao(self):
+        self.transicao.finalizar()
+
     def atualizar(self, base: Base, ano: int, mes: int, tipo: str = "") -> None:
-        self.base, self.ano, self.mes, self.tipo = base, ano, mes, tipo
-        dia = min(self.dia.date().day(), monthrange(ano, mes)[1])
-        with QSignalBlocker(self.dia):
-            self.dia.setDateRange(QDate(ano, mes, 1), QDate(ano, mes, monthrange(ano, mes)[1]))
-            self.dia.setDate(QDate(ano, mes, dia))
-        categorias = {categoria_de(lancamento) for lancamento in base.lancamentos}
-        categorias.update(compra.categoria or "Sem categoria" for compra in base.compras)
-        categorias.update(recorrencia.categoria or "Sem categoria" for recorrencia in base.recorrencias)
+        self.base, self.tipo = base, tipo
+        if self.periodo_lateral != (ano, mes):
+            self.ano, self.mes = ano, mes
+            self.periodo_lateral = (ano, mes)
         nomes = {cartao.nome for cartao in base.cartoes}
-        _atualizar_opcoes(self.categoria, [("Todas", ""), *((valor, valor) for valor in sorted(categorias, key=str.casefold))])
+        self._atualizar_categorias()
         _atualizar_opcoes(self.cartao, [("Todos", ""), *((nome, nome) for nome in sorted(nomes, key=str.casefold))])
-        anos = {ano - 1, ano, 2025, 2026, *(lancamento.data.year for lancamento in base.lancamentos)}
+        anos = {ano - 1, ano, self.ano, 2025, 2026, *(lancamento.data.year for lancamento in base.lancamentos)}
+        anos.update(item.vencimento.year for item in base.parcelas)
+        anos.update(item.inicio.year for item in base.recorrencias)
+        with QSignalBlocker(self.dia):
+            self.dia.setDateRange(QDate(min(anos), 1, 1), QDate(max(anos), 12, 31))
         opcoes = [(str(valor), valor) for valor in sorted(anos)]
+        _atualizar_opcoes(self.ano_consulta, opcoes, self.ano)
+        _atualizar_opcoes(self.mes_consulta, [
+            (f"{nome} de {ano_opcao}", ano_opcao * 100 + numero)
+            for ano_opcao in sorted(anos) for numero, nome in enumerate(MESES, 1)
+        ], self.ano * 100 + self.mes)
+        self._sincronizar_data(self.ano, self.mes, self.dia.date().day())
         ano_a, ano_b = (2025, 2026) if ano in (2025, 2026) else (ano - 1, ano)
         _atualizar_opcoes(self.ano_a, opcoes, ano_a)
         _atualizar_opcoes(self.ano_b, opcoes, ano_b)
@@ -436,6 +503,42 @@ class PainelDashboard(QWidget):
         self.composicao_tipo.setEnabled(not tipo)
         self._recalcular()
 
+    def _atualizar_categorias(self):
+        filtro = self.essencialidade.currentData()
+        classes = {"essencial": (True,), "nao_essencial": (False,), "sem_classificacao": (None,)}.get(
+            filtro, (True, False, None),
+        )
+        categorias = {nome for classe in classes for nome in CATEGORIAS.get(classe, ())}
+        categorias.update(
+            categoria_de(item) for item in (*self.base.lancamentos, *self.base.compras, *self.base.recorrencias)
+            if item.essencial in classes
+        )
+        _atualizar_opcoes(self.categoria, [("Todas", ""), *((nome, nome) for nome in sorted(categorias, key=str.casefold))])
+
+    def _alterar_essencialidade(self):
+        self._atualizar_categorias()
+        self._recalcular()
+
+    def _sincronizar_data(self, ano: int, mes: int, dia: int) -> None:
+        self.ano, self.mes = ano, mes
+        with QSignalBlocker(self.dia), QSignalBlocker(self.mes_consulta), QSignalBlocker(self.ano_consulta):
+            self.dia.setDate(QDate(ano, mes, min(dia, monthrange(ano, mes)[1])))
+            self.mes_consulta.setCurrentIndex(self.mes_consulta.findData(ano * 100 + mes))
+            self.ano_consulta.setCurrentIndex(self.ano_consulta.findData(ano))
+
+    def _escolher_data(self, data: date) -> None:
+        self._sincronizar_data(data.year, data.month, data.day)
+        self._recalcular()
+
+    def _escolher_mes(self) -> None:
+        ano, mes = divmod(self.mes_consulta.currentData(), 100)
+        self._sincronizar_data(ano, mes, self.dia.date().day())
+        self._recalcular()
+
+    def _escolher_ano(self) -> None:
+        self._sincronizar_data(self.ano_consulta.currentData(), self.mes, self.dia.date().day())
+        self._recalcular()
+
     def _filtro(self) -> Filtro:
         return Filtro(self.tipo, self.categoria.currentData(), self.essencialidade.currentData(),
                       self.grupo.currentData(), self.cartao.currentData())
@@ -443,12 +546,54 @@ class PainelDashboard(QWidget):
     def _periodo(self) -> tuple[date, date]:
         return periodo(self.ano, self.mes, self.escala.currentData(), self.dia.date().day())
 
+    def _exportar(self):
+        from .exportacao import exportar
+
+        nome, formato = QFileDialog.getSaveFileName(
+            self, "Exportar recorte do Dashboard", "Conta Certa - relatório.xlsx",
+            "Excel (*.xlsx);;CSV (*.csv);;PDF (*.pdf)",
+        )
+        if not nome:
+            return
+        destino = Path(nome)
+        if not destino.suffix:
+            destino = destino.with_suffix({"Excel": ".xlsx", "CSV": ".csv", "PDF": ".pdf"}[formato.split()[0]])
+        if destino.resolve() == getattr(self, "arquivo_operacional", None):
+            QMessageBox.warning(self, "Exportar", "Escolha um arquivo diferente da base operacional.")
+            return
+        inicio, fim = self._periodo()
+        contexto = (self.periodo_label.text(),
+                    f"Tipo: {self.tipo or 'Todos'} · Categoria: {self.categoria.currentText()} · "
+                    f"Essencialidade: {self.essencialidade.currentText()} · Grupo: {self.grupo.currentText()} · "
+                    f"Cartão: {self.cartao.currentText()}",
+                    "Acordos seguem o mesmo recorte de lançamentos. Juros contratuais e saldo em aberto são colunas separadas.")
+        parcelas = {item.id: item for item in self.base.parcelas_acordo}
+        linhas = []
+        acordos = []
+        for item in self.lancamentos:
+            data_br, descricao, tipo, categoria, _, _, situacao = _linha_lancamento(item)
+            previsto = item.previsto_liquido_centavos
+            pago = item.realizado_centavos
+            linhas.append((data_br, descricao, tipo, categoria, previsto / 100 if previsto is not None else None,
+                           pago / 100 if pago is not None else None, situacao))
+            if parcela := parcelas.get(item.id):
+                acordos.append((data_br, descricao, parcela.principal_centavos / 100,
+                                parcela.juros_centavos / 100, (parcela.total_centavos if pago is None else 0) / 100))
+        try:
+            exportar(destino, contexto, COLUNAS_LANCAMENTOS, linhas, acordos)
+        except (OSError, ValueError) as erro:
+            QMessageBox.warning(self, "Falha na exportação", str(erro))
+
     def _recalcular(self) -> None:
-        self.dia.setEnabled(self.escala.currentData() == "diaria")
+        rotulo, controle = self.controles_periodo[self.escala.currentData()]
+        self.rotulo_periodo.setText(rotulo)
+        self.rotulo_periodo.setBuddy(controle)
+        self.seletor_periodo.setCurrentWidget(controle)
         inicio, fim = self._periodo()
         self.periodo_label.setText(f"{_data(inicio)} a {_data(fim)} · Lançamentos na data prevista ou no vencimento da fatura")
         self.lancamentos = consultar(self.base, inicio, fim, self._filtro())
         totais = calcular_totais(self.lancamentos)
+        valores_anteriores = [(valor.text(), previsao.text()) for valor, previsao in self.indicadores]
         for (valor, previsao), (previsto, realizado) in zip(self.indicadores, (
             (totais.entradas_previstas, totais.entradas_realizadas),
             (totais.saidas_previstas, totais.saidas_realizadas),
@@ -456,6 +601,13 @@ class PainelDashboard(QWidget):
         ), strict=True):
             valor.setText(_moeda(realizado))
             previsao.setText(f"Previsto {_moeda(previsto)}")
+        atualizados = [
+            painel for painel, anterior, (valor, previsao) in
+            zip(self.cartoes_indicadores, valores_anteriores, self.indicadores, strict=True)
+            if anterior != (valor.text(), previsao.text())
+        ]
+        if atualizados and not self.reduzir_movimento:
+            self.transicao.exibir_em_sequencia(atualizados, inicio=0.78, duracao=185, intervalo=35)
         self.barras.grupos = evolucao(self.lancamentos, inicio, fim, self.escala.currentData())
         self.barras.redesenhar()
         self.barras_liquido.grupos = self.barras.grupos
@@ -464,9 +616,17 @@ class PainelDashboard(QWidget):
         _preencher(self.lista, [_linha_lancamento(lancamento) for lancamento in self.lancamentos])
         self._recalcular_comparacao()
         eventos = juros(self.base, inicio, fim)
+        previstos = juros_previstos(self.base, inicio, fim)
         total = sum(evento.centavos for evento in eventos)
-        self.resumo_juros.setText(f"{_moeda(total)} em juros pelas datas das baixas no período · todos os lançamentos e faturas")
-        _preencher(self.lista_juros, [(_data(evento.data), evento.descricao, _moeda(evento.centavos)) for evento in eventos])
+        total_previsto = sum(evento.centavos for evento in previstos)
+        self.resumo_juros.setText(
+            f"Juros previstos de acordos por vencimento: {_moeda(total_previsto)} · "
+            f"Juros realizados por data da baixa: {_moeda(total)}"
+        )
+        linhas = [(evento.data, evento.descricao, tipo, _moeda(evento.centavos))
+                  for tipo, lista in (("Previsto", previstos), ("Realizado", eventos)) for evento in lista]
+        _preencher(self.lista_juros, [(_data(data), descricao, tipo, valor)
+                                    for data, descricao, tipo, valor in sorted(linhas)])
 
     def _atualizar_composicao(self) -> None:
         self.pizza.partes = composicao(self.lancamentos, self.composicao_tipo.currentData(), self.composicao_valor.currentData())

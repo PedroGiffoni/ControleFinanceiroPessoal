@@ -17,29 +17,40 @@ def sistema_prefere_reducao() -> bool:
 
 class Transicao:
     def __init__(self, pai):
-        self.efeito = None
+        self.efeitos = []
+        self.curva = QEasingCurve(QEasingCurve.Type.OutCubic)
         self.animacao = QVariantAnimation(pai)
-        self.animacao.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.animacao.valueChanged.connect(self._opacidade)
         self.animacao.finished.connect(self.finalizar)
 
-    def _opacidade(self, valor):
-        if self.efeito is not None:
-            self.efeito.setOpacity(valor)
+    def _opacidade(self, instante):
+        for efeito, inicio, atraso, duracao in self.efeitos:
+            progresso = min(1.0, max(0.0, (instante - atraso) / duracao))
+            efeito.setOpacity(inicio + (1 - inicio) * self.curva.valueForProgress(progresso))
 
     def finalizar(self):
         self.animacao.stop()
-        if self.efeito is not None:
-            widget = self.efeito.parent()
-            self.efeito = None
+        efeitos, self.efeitos = self.efeitos, []
+        for efeito, *_ in efeitos:
+            widget = efeito.parent()
             widget.setGraphicsEffect(None)
 
-    def exibir(self, widget, *, inicio=0.78, duracao=200):
+    def exibir(self, widget, *, inicio=0.72, duracao=230):
+        self.exibir_em_sequencia((widget,), inicio=inicio, duracao=duracao)
+
+    def exibir_em_sequencia(self, widgets, *, inicio=0.74, duracao=230, intervalo=45):
         self.finalizar()
-        self.efeito = QGraphicsOpacityEffect(widget)
-        self.efeito.setOpacity(inicio)
-        widget.setGraphicsEffect(self.efeito)
-        self.animacao.setStartValue(inicio)
-        self.animacao.setEndValue(1.0)
-        self.animacao.setDuration(duracao)
+        for widget in widgets:
+            if not widget.isVisible() or widget.graphicsEffect() is not None:
+                continue
+            efeito = QGraphicsOpacityEffect(widget)
+            efeito.setOpacity(inicio)
+            widget.setGraphicsEffect(efeito)
+            self.efeitos.append((efeito, inicio, len(self.efeitos) * intervalo, duracao))
+        if not self.efeitos:
+            return
+        total = self.efeitos[-1][2] + duracao
+        self.animacao.setStartValue(0.0)
+        self.animacao.setEndValue(float(total))
+        self.animacao.setDuration(total)
         self.animacao.start()

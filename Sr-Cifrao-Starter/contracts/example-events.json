@@ -1,0 +1,62 @@
+[
+  {
+    "version": 1,
+    "eventId": "1",
+    "type": "ui.greet",
+    "payload": {}
+  },
+  {
+    "version": 1,
+    "eventId": "2",
+    "type": "request.started",
+    "payload": {},
+    "requestId": "demo-001"
+  },
+  {
+    "version": 1,
+    "eventId": "3",
+    "type": "response.ready",
+    "payload": {
+      "text": "Vamos analisar seu orçamento."
+    },
+    "requestId": "demo-001"
+  },
+  {
+    "version": 1,
+    "eventId": "4",
+    "type": "speech.started",
+    "payload": {},
+    "requestId": "demo-001"
+  },
+  {
+    "version": 1,
+    "eventId": "5",
+    "type": "speech.ended",
+    "payload": {},
+    "requestId": "demo-001"
+  },
+  {
+    "version": 1,
+    "eventId": "6",
+    "type": "finance.savings_confirmed",
+    "payload": {
+      "confirmationId": "demo-saving-001"
+    }
+  },
+  {
+    "version": 1,
+    "eventId": "7",
+    "type": "finance.goal_reached",
+    "payload": {
+      "confirmationId": "demo-goal-001"
+    }
+  },
+  {
+    "version": 1,
+    "eventId": "8",
+    "type": "ui.preview_action",
+    "payload": {
+      "clip": "throw_coin"
+    }
+  }
+]

@@ -15,7 +15,8 @@ from typing import TYPE_CHECKING, get_args, get_type_hints
 from openpyxl import Workbook, load_workbook
 
 if TYPE_CHECKING:
-    from .cartoes import Cartao, CompraCartao, PagamentoFatura, ParcelaCartao
+    from .acordos import ParcelaAcordo, VinculoAcordo
+    from .cartoes import Cartao, CicloCartao, CompraCartao, PagamentoFatura, ParcelaCartao
     from .fluxo import Recorrencia
 
 
@@ -42,6 +43,15 @@ class Lancamento:
     juros_centavos: int = 0
     recorrencia_id: str = ""
     cancelado: bool = False
+    cartao_id: str = ""
+    renegociado_centavos: int = 0
+    conta_id: str = ""
+
+    @property
+    def previsto_liquido_centavos(self) -> int | None:
+        if self.previsto_centavos is None:
+            return None
+        return self.previsto_centavos - self.renegociado_centavos
 
 
 @dataclass(frozen=True)
@@ -65,6 +75,47 @@ class Abertura:
     saldo_centavos: int
 
 
+@dataclass(frozen=True)
+class MovimentoInvestimento:
+    id: str
+    tipo: str
+    descricao: str
+    data: date
+    valor_centavos: int
+
+
+@dataclass(frozen=True)
+class LimiteCategoria:
+    id: str
+    mes: date
+    categoria: str
+    valor_centavos: int
+
+
+@dataclass(frozen=True)
+class Conta:
+    id: str
+    nome: str
+    data: date
+    abertura_centavos: int
+
+
+@dataclass(frozen=True)
+class Transferencia:
+    id: str
+    origem: str
+    destino: str
+    data: date
+    valor_centavos: int
+
+
+@dataclass(frozen=True)
+class Conciliacao:
+    id: str
+    referencia: str
+    conta_id: str
+
+
 @dataclass
 class Base:
     lancamentos: list[Lancamento] = field(default_factory=list)
@@ -75,6 +126,14 @@ class Base:
     compras: list[CompraCartao] = field(default_factory=list)
     parcelas: list[ParcelaCartao] = field(default_factory=list)
     pagamentos_fatura: list[PagamentoFatura] = field(default_factory=list)
+    ciclos_cartao: list[CicloCartao] = field(default_factory=list)
+    investimentos: list[MovimentoInvestimento] = field(default_factory=list)
+    vinculos_acordo: list[VinculoAcordo] = field(default_factory=list)
+    parcelas_acordo: list[ParcelaAcordo] = field(default_factory=list)
+    limites: list[LimiteCategoria] = field(default_factory=list)
+    contas: list[Conta] = field(default_factory=list)
+    transferencias: list[Transferencia] = field(default_factory=list)
+    conciliacoes: list[Conciliacao] = field(default_factory=list)
 
 
 def caminho_padrao() -> Path:
@@ -96,12 +155,27 @@ def _abas_operacionais():
     )
 
 
+ABAS_PLANEJAMENTO = (
+    ("Limites mensais", "limites", LimiteCategoria),
+    ("Contas", "contas", Conta),
+    ("Transferências", "transferencias", Transferencia),
+    ("Conciliações", "conciliacoes", Conciliacao),
+)
+
+
 def _ler_registros(planilha, modelo, colunas_originais: int | None = None):
     campos = fields(modelo)
     colunas = tuple(campo.name for campo in campos[:colunas_originais])
     tipos = get_type_hints(modelo)
     linhas = planilha.values
-    if next(linhas, ()) != colunas:
+    cabecalho = next(linhas, ())
+    if modelo is Lancamento and colunas_originais is None and cabecalho in (colunas[:-1], colunas[:-2], colunas[:-3]):
+        colunas_originais = len(cabecalho)
+        colunas = cabecalho
+    if colunas_originais is None and colunas[-1:] == ("cartao_id",) and cabecalho == colunas[:-1]:
+        colunas_originais = len(cabecalho)
+        colunas = cabecalho
+    if cabecalho != colunas:
         raise ValueError(f"Colunas inválidas na aba {planilha.title}.")
     registros = []
     ids = set()
@@ -132,6 +206,9 @@ def _ler_registros(planilha, modelo, colunas_originais: int | None = None):
 
 
 def _ler_base(caminho: Path) -> Base:
+    from .acordos import ParcelaAcordo, VinculoAcordo
+    from .cartoes import CicloCartao
+
     livro = load_workbook(caminho, read_only=True)
     try:
         try:
@@ -152,7 +229,17 @@ def _ler_base(caminho: Path) -> Base:
                 _ler_registros(livro["Lançamentos"], Lancamento),
                 _ler_registros(livro["Revisão"], Pendencia),
                 abertura=aberturas[0] if aberturas else None,
+                ciclos_cartao=_ler_registros(livro["Ciclos de cartão"], CicloCartao)
+                if "Ciclos de cartão" in livro else [],
+                investimentos=_ler_registros(livro["Investimentos"], MovimentoInvestimento)
+                if "Investimentos" in livro else [],
+                vinculos_acordo=_ler_registros(livro["Origens de acordos"], VinculoAcordo)
+                if "Origens de acordos" in livro else [],
+                parcelas_acordo=_ler_registros(livro["Parcelas de acordos"], ParcelaAcordo)
+                if "Parcelas de acordos" in livro else [],
                 **{campo: _ler_registros(livro[nome], modelo) for nome, campo, modelo in _abas_operacionais()},
+                **{campo: _ler_registros(livro[nome], modelo) if nome in livro else []
+                   for nome, campo, modelo in ABAS_PLANEJAMENTO},
             )
         except KeyError as erro:
             raise ValueError("O arquivo não contém todas as abas do XLSX operacional.") from erro
@@ -203,6 +290,8 @@ class Repositorio:
             return Base()
 
     def salvar(self, base: Base):
+        from .cartoes import CicloCartao
+
         livro = Workbook()
         metadados = livro.active
         metadados.title = "Metadados"
@@ -211,6 +300,13 @@ class Repositorio:
         _escrever_aba(livro, "Revisão", Pendencia, base.pendencias)
         _escrever_aba(livro, "Saldo inicial", Abertura, [base.abertura] if base.abertura else [])
         for nome, campo, modelo in _abas_operacionais():
+            _escrever_aba(livro, nome, modelo, getattr(base, campo))
+        _escrever_aba(livro, "Ciclos de cartão", CicloCartao, base.ciclos_cartao)
+        _escrever_aba(livro, "Investimentos", MovimentoInvestimento, base.investimentos)
+        from .acordos import ParcelaAcordo, VinculoAcordo
+        _escrever_aba(livro, "Origens de acordos", VinculoAcordo, base.vinculos_acordo)
+        _escrever_aba(livro, "Parcelas de acordos", ParcelaAcordo, base.parcelas_acordo)
+        for nome, campo, modelo in ABAS_PLANEJAMENTO:
             _escrever_aba(livro, nome, modelo, getattr(base, campo))
         livro.active = 1
         self._substituir(self.caminho, livro.save, base)

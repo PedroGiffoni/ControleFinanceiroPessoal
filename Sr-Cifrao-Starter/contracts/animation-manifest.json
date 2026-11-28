@@ -1,0 +1,188 @@
+{
+  "version": 1,
+  "status": "planned",
+  "models": {
+    "lite": "sr-cifrao-lite.glb",
+    "full": "sr-cifrao-full.glb"
+  },
+  "clips": [
+    {
+      "name": "idle",
+      "loop": true,
+      "phase": "P2",
+      "description": "Respirar, piscar, bengala em repouso",
+      "targetDurationSeconds": 3.0
+    },
+    {
+      "name": "greeting",
+      "loop": false,
+      "phase": "P2",
+      "description": "Acenar e sorrir",
+      "targetDurationSeconds": 2
+    },
+    {
+      "name": "listening",
+      "loop": true,
+      "phase": "P2",
+      "description": "Inclinar cabeça, olhar usuário",
+      "targetDurationSeconds": 3
+    },
+    {
+      "name": "thinking",
+      "loop": true,
+      "phase": "P2",
+      "description": "Mão no queixo, olhar lateral",
+      "targetDurationSeconds": 3
+    },
+    {
+      "name": "speaking",
+      "loop": true,
+      "phase": "P2",
+      "description": "Gestos suaves; boca controlada por TTS",
+      "targetDurationSeconds": 3
+    },
+    {
+      "name": "explaining",
+      "loop": false,
+      "phase": "P3",
+      "description": "Apontar com gesto didático",
+      "targetDurationSeconds": 3
+    },
+    {
+      "name": "success",
+      "loop": false,
+      "phase": "P2",
+      "description": "Sorriso e aprovação",
+      "targetDurationSeconds": 2
+    },
+    {
+      "name": "warning",
+      "loop": false,
+      "phase": "P2",
+      "description": "Expressão atenta sem assustar",
+      "targetDurationSeconds": 2
+    },
+    {
+      "name": "celebrate",
+      "loop": false,
+      "phase": "P2",
+      "description": "Comemorar conquista confirmada",
+      "targetDurationSeconds": 3
+    },
+    {
+      "name": "save_money",
+      "loop": false,
+      "phase": "P2",
+      "description": "Abrir carteira, guardar cédula, fechar",
+      "targetDurationSeconds": 4
+    },
+    {
+      "name": "throw_coin",
+      "loop": false,
+      "phase": "P2",
+      "description": "Lançar moeda para perto do sifrão",
+      "targetDurationSeconds": 3
+    },
+    {
+      "name": "interact_dollar",
+      "loop": false,
+      "phase": "P2",
+      "description": "Apresentar ou tocar sifrão",
+      "targetDurationSeconds": 3
+    },
+    {
+      "name": "show_coin",
+      "loop": false,
+      "phase": "P3",
+      "description": "Exibir moeda na mão",
+      "targetDurationSeconds": 3
+    },
+    {
+      "name": "withdraw_money",
+      "loop": false,
+      "phase": "P3",
+      "description": "Retirar cédula da carteira",
+      "targetDurationSeconds": 3
+    },
+    {
+      "name": "walk",
+      "loop": true,
+      "phase": "P3",
+      "description": "Caminhar no lugar",
+      "targetDurationSeconds": 2
+    },
+    {
+      "name": "run",
+      "loop": true,
+      "phase": "P3",
+      "description": "Corrida curta caricata no lugar",
+      "targetDurationSeconds": 1.5
+    },
+    {
+      "name": "enter",
+      "loop": false,
+      "phase": "P3",
+      "description": "Entrar na área do mascote",
+      "targetDurationSeconds": 2
+    },
+    {
+      "name": "exit",
+      "loop": false,
+      "phase": "P3",
+      "description": "Sair da área do mascote",
+      "targetDurationSeconds": 2
+    },
+    {
+      "name": "turn",
+      "loop": false,
+      "phase": "P3",
+      "description": "Giro elegante",
+      "targetDurationSeconds": 2
+    },
+    {
+      "name": "goodbye",
+      "loop": false,
+      "phase": "P3",
+      "description": "Aceno de despedida",
+      "targetDurationSeconds": 2
+    },
+    {
+      "name": "error_light",
+      "loop": false,
+      "phase": "P2",
+      "description": "Expressão neutra de falha",
+      "targetDurationSeconds": 2
+    }
+  ],
+  "nodes": [
+    "AvatarRoot",
+    "DollarSign",
+    "Cane",
+    "Wallet",
+    "Banknote",
+    "Coin"
+  ],
+  "morphTargets": [
+    "viseme_A",
+    "viseme_B",
+    "viseme_C",
+    "viseme_D",
+    "viseme_E",
+    "viseme_F",
+    "viseme_G",
+    "viseme_H",
+    "viseme_X",
+    "blink_L",
+    "blink_R",
+    "smile",
+    "brow_up",
+    "brow_down"
+  ],
+  "propsRuntime": [
+    "DollarSign",
+    "Coin",
+    "Banknote",
+    "Wallet"
+  ],
+  "notes": "Nomes contratuais planejados; verificar exportações reais. P2 é MVP animado, P3 expansão. P0/P1 são ambiente e arte/modelo."
+}

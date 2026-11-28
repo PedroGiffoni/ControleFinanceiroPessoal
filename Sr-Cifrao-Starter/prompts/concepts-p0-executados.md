@@ -1,0 +1,53 @@
+# Prompts usados nas propostas do Sr. Cifrão
+
+Foi usado o ImageGen integrado. Cada proposta teve sua própria geração com `transparent_background: true`.
+
+## a-classico
+
+```text
+Arte conceitual original de mascote cartoon 3D para um assistente financeiro brasileiro local. Uma única figura, Sr. Cifrão, um pato antropomórfico idoso, elegante e simpático, com design autoral. Penas marfim #F5EFE1, dois tufos laterais grisalhos visíveis, sobrancelhas grisalhas expressivas, bico e pés de pato âmbar #E8A047, óculos ovais de aro fino de ponte única. Cartola dourada de faixa grafite #292C32. Casaco dourado de tecido, discreto contraste de lapelas. Bengala fina de madeira escura, topo metálico simples, inteira, em uma mão. Um único acessório solto e sem rosto: símbolo monetário $ tridimensional de ouro flutuando à esquerda de quem observa, com um pequeno vão transparente entre símbolo e personagem, bem separado do rosto e da bengala. Enquadramento vertical 4:5 ou 2:3, corpo inteiro de três quartos, margens generosas dos quatro lados e leitura em tamanho pequeno. Os dois pés, a cartola, a bengala e todo o cifrão ficam dentro do quadro. Nível dos olhos, proporção similar à animação de longa-metragem estilizada, formas bem acabadas, textura sutil, volume limpo, luz suave e leve luz de recorte. Transparência alfa real em toda a área fora do personagem e da bengala/cifrão, inclusive nos vãos. Sem chão, sombra de chão, pedestal, cenário, moldura, texto, logo, marca, moeda ou carteira nesta pose. Sem referência literal a nenhum personagem conhecido. Calibrar para fundo claro #F7F8FA e escuro #15181E com o mesmo figurino e iluminação.
+
+Clássico. Silhueta ereta, ombros relaxados, corpo compacto com pernas um pouco alongadas. Casaco comprido em ouro envelhecido e acetinado, descendo até acima dos joelhos, lapelas cheias arredondadas e dois botões escuros simples, cartola alta com faixa grafite. Bengala à direita de quem vê. Mão livre repousa à altura da cintura, postura de mentor. Cabeça com largura média, bico marcante em cunha arredondada, expressão sábia e levemente bem-humorada, sorriso sutil. Dourado do tecido #C99A36, pontos de luz #F5D77A e lapelas #8E6420.
+```
+
+## b-carismatico
+
+```text
+Arte conceitual original de mascote cartoon 3D para um assistente financeiro brasileiro local. Uma única figura, Sr. Cifrão, um pato antropomórfico idoso, elegante e simpático, com design autoral. Penas marfim #F5EFE1, dois tufos laterais grisalhos visíveis, sobrancelhas grisalhas expressivas, bico e pés de pato âmbar #E8A047, óculos ovais de aro fino de ponte única. Cartola dourada de faixa grafite #292C32. Casaco dourado de tecido, discreto contraste de lapelas. Bengala fina de madeira escura, topo metálico simples, inteira, em uma mão. Um único acessório solto e sem rosto: símbolo monetário $ tridimensional de ouro flutuando à esquerda de quem observa, com um pequeno vão transparente entre símbolo e personagem, bem separado do rosto e da bengala. Enquadramento vertical 4:5 ou 2:3, corpo inteiro de três quartos, margens generosas dos quatro lados e leitura em tamanho pequeno. Os dois pés, a cartola, a bengala e todo o cifrão ficam dentro do quadro. Nível dos olhos, proporção similar à animação de longa-metragem estilizada, formas bem acabadas, textura sutil, volume limpo, luz suave e leve luz de recorte. Transparência alfa real em toda a área fora do personagem e da bengala/cifrão, inclusive nos vãos. Sem chão, sombra de chão, pedestal, cenário, moldura, texto, logo, marca, moeda ou carteira nesta pose. Sem referência literal a nenhum personagem conhecido. Calibrar para fundo claro #F7F8FA e escuro #15181E com o mesmo figurino e iluminação.
+
+Carismático. Silhueta baixa e arredondada, barriga e bochechas mais cheias, olhos atentos e vivos, bico curto e largo de cantos arredondados; mantenha sinais de idade e expressão madura. Casaco curto dourado acetinado, lapelas suavemente curvas, cartola levemente inclinada de copa média. Mão livre abre a palma em gesto acolhedor discreto, sem encobrir o cifrão. Sorriso pequeno e caloroso. Bengala em ângulo natural do outro lado. Dourado #C99A36, lapelas #8E6420, pontos de luz #F5D77A.
+```
+
+## c-premium
+
+```text
+Arte conceitual original de mascote cartoon 3D para um assistente financeiro brasileiro local. Uma única figura, Sr. Cifrão, um pato antropomórfico idoso, elegante e simpático, com design autoral. Penas marfim #F5EFE1, dois tufos laterais grisalhos visíveis, sobrancelhas grisalhas expressivas, bico e pés de pato âmbar #E8A047, óculos ovais de aro fino de ponte única. Cartola dourada de faixa grafite #292C32. Casaco dourado de tecido, discreto contraste de lapelas. Bengala fina de madeira escura, topo metálico simples, inteira, em uma mão. Um único acessório solto e sem rosto: símbolo monetário $ tridimensional de ouro flutuando à esquerda de quem observa, com um pequeno vão transparente entre símbolo e personagem, bem separado do rosto e da bengala. Enquadramento vertical 4:5 ou 2:3, corpo inteiro de três quartos, margens generosas dos quatro lados e leitura em tamanho pequeno. Os dois pés, a cartola, a bengala e todo o cifrão ficam dentro do quadro. Nível dos olhos, proporção similar à animação de longa-metragem estilizada, formas bem acabadas, textura sutil, volume limpo, luz suave e leve luz de recorte. Transparência alfa real em toda a área fora do personagem e da bengala/cifrão, inclusive nos vãos. Sem chão, sombra de chão, pedestal, cenário, moldura, texto, logo, marca, moeda ou carteira nesta pose. Sem referência literal a nenhum personagem conhecido. Calibrar para fundo claro #F7F8FA e escuro #15181E com o mesmo figurino e iluminação.
+
+Premium. Silhueta esguia e bem aprumada, corpo em leve contrapposto, alfaiataria dourada fosca e estruturada, casaco ajustado de comprimento médio, lapelas estreitas de ouro envelhecido e vivos grafite discretos. Cartola elegante com copa afunilada. Tufos laterais grisalhos penteados para trás, bico de perfil suavemente alongado, sorriso confiante discreto. Mão livre relaxada junto à lapela. Sifrão de ouro polido, com reflexos definidos e controlados. Dourado #C99A36, lapelas #8E6420, acentos escuros #292C32.
+```
+
+## Rodada final
+
+Todas as provas finais usaram `transparent_background: true`. A primeira foi gerada de novo e as outras duas foram guiadas por suas primeiras provas.
+
+### A — nova geração
+
+```text
+Create one original character design, a full-body 3D cartoon collectible sculpt for a Brazilian bookkeeping assistant. Portrait 2:3. True transparent alpha background around the sculpt, no ground plane and no glow. Place the entire character and both accessories within the middle 75 percent of the canvas with generous invisible margins on all sides. One dapper elderly anthropomorphic ivory duck named Sr. Cifrão, standing upright in relaxed three-quarter view. Give this design its own signature wedge-shaped duckbill with rounded short amber tip, gray swept-back eyebrow tufts, and small oval spectacles clearly raised over the bridge of the bill. Long tailored satin old-gold coat with broad softly rounded lapels and simple charcoal buttons. A tall oval-crown gold top hat with a plain charcoal band. The duck has two visible webbed amber feet, one free hand near the waist, and the other holding a slender dark wood cane capped with a small flattened brushed-bronze sphere. He looks wise, calm and slightly amused. A single compact standalone 3D gold dollar sign floats to the viewer's left, clearly separated from the figure by empty alpha space. Warm restrained cloth highlights, subtle texture, isolated studio cutout. One character in one image. No text beyond the dollar-shaped prop, no other props or marks.
+```
+
+### b-carismatico — ajuste com referência
+
+```text
+Entregue uma única imagem vertical de concept art de corpo inteiro, como um adesivo 3D recortado, para uso como PNG RGBA com alfa. Existe exatamente um pato e um cifrão acessório. É uma única imagem em uma única camada de composição, sem duplicata, montagem, comparação ou painéis. Mantenha o Sr. Cifrão original de três quartos, seus pés âmbar, penas marfim com tufos grisalhos, óculos ovais finos, cartola e casaco dourados, bengala de madeira escura em uma mão e um único cifrão 3D dourado solto à esquerda de quem vê com espaço vazio separando-o do personagem. Iluminação suave somente no material do sujeito. Fundo ALFA TRANSPARENTE, pixel com alpha zero fora dos objetos, inclusive entre o sifrão e o personagem. Sem mesa, piso, vinheta, cenário, fundo de cor, degradê, quadriculado pintado, sombra projetada ou aura. Sem letras ou logos. Todos os pés, chapéu, bengala e cifrão integralmente visíveis. Tela vertical 2:3. Reduza e centralize o conjunto na tela com borda completamente transparente de 12% em cima e embaixo e espaço lateral.
+
+Use somente o pato da metade esquerda da referência como guia de desenho, descartando o fundo e a outra cópia. Gere uma única figura central com as proporções arredondadas, casaco curto acetinado, olhos vivos, cartola inclinada e gesto acolhedor com palma aberta. Nenhum painel, nenhuma segunda figura, nenhum brilho no ar em volta da figura ou do cifrão.
+```
+
+### c-premium — ajuste com referência
+
+```text
+Entregue uma única imagem vertical de concept art de corpo inteiro, como um adesivo 3D recortado, para uso como PNG RGBA com alfa. Existe exatamente um pato e um cifrão acessório. É uma única imagem em uma única camada de composição, sem duplicata, montagem, comparação ou painéis. Mantenha o Sr. Cifrão original de três quartos, seus pés âmbar, penas marfim com tufos grisalhos, óculos ovais finos, cartola e casaco dourados, bengala de madeira escura em uma mão e um único cifrão 3D dourado solto à esquerda de quem vê com espaço vazio separando-o do personagem. Iluminação suave somente no material do sujeito. Fundo ALFA TRANSPARENTE, pixel com alpha zero fora dos objetos, inclusive entre o sifrão e o personagem. Sem mesa, piso, vinheta, cenário, fundo de cor, degradê, quadriculado pintado, sombra projetada ou aura. Sem letras ou logos. Todos os pés, chapéu, bengala e cifrão integralmente visíveis. Tela vertical 2:3. Reduza e centralize o conjunto na tela com borda completamente transparente de 12% em cima e embaixo e espaço lateral.
+
+Use a referência só para preservar a silhueta esguia, a postura levemente inclinada, as lapelas e vivos grafite do casaco fosco, a cartola elegante, óculos e o cifrão metálico polido. Retire toda a névoa luminosa dourada e marrom. A área em volta do cifrão e da silhueta precisa ter alfa zero, inclusive o espaço entre as pernas e entre a bengala e o casaco.
+```

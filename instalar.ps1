@@ -8,7 +8,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-if (!$PSBoundParameters.ContainsKey('Origem')) { $Origem = Join-Path $PSScriptRoot 'dist\painel-financeiro\ControleFinanceiro' }
+if (!$PSBoundParameters.ContainsKey('Origem')) { $Origem = Join-Path $PSScriptRoot 'dist\conta-certa\ControleFinanceiro' }
 $nomeExe = 'ControleFinanceiro.exe'
 $nomeAtalho = 'Controle Financeiro Pessoal.lnk'
 

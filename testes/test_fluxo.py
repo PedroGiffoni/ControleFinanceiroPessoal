@@ -2,13 +2,14 @@ from datetime import date
 
 import pytest
 
-from controle_financeiro.cartoes import registrar_compra, registrar_pagamento, salvar_cartao
+from controle_financeiro.cartoes import faturas, registrar_compra, registrar_pagamento, salvar_cartao
 from controle_financeiro.dados import Abertura, Base, Lancamento
 from controle_financeiro.fluxo import (
     Recorrencia,
     adicionar_lancamento,
     adicionar_recorrencia,
     alterar_recorrencia,
+    cancelar_baixa,
     cancelar_recorrencia,
     juros_do_periodo,
     lancamentos_do_periodo,
@@ -18,6 +19,57 @@ from controle_financeiro.fluxo import (
     registrar_estorno,
     resumo_mes,
 )
+
+
+@pytest.mark.parametrize("tipo", ["Receita", "Despesa"])
+def test_cancelar_baixa_preserva_lancamento_e_permite_corrigir(tipo):
+    vencimento = date(2026, 1, 10)
+    baixa = date(2026, 1, 11)
+    base = Base(lancamentos=[Lancamento("id", tipo, "Exemplo", vencimento, 1000, None, "Previsto")])
+    registrar_baixa(base, "id", baixa, 1200, "Teste", 200 if tipo == "Despesa" else 0)
+    item = cancelar_baixa(base, "id")
+    assert (item.id, item.data, item.previsto_centavos) == ("id", vencimento, 1000)
+    assert (item.data_baixa, item.realizado_centavos, item.juros_centavos, item.status) == (None, None, 0, "Previsto")
+    assert movimentos_do_periodo(base, vencimento, baixa) == []
+    assert registrar_baixa(base, "id", vencimento, 1000).data_baixa == vencimento
+
+
+def test_cancelar_baixa_importada_sem_data_efetiva():
+    vencimento = date(2026, 1, 10)
+    base = Base(lancamentos=[
+        Lancamento("id", "Despesa", "Importado", vencimento, 1000, 1200, "Realizado", origem="Histórico")
+    ])
+    item = cancelar_baixa(base, "id")
+    assert (item.status, item.previsto_centavos, item.realizado_centavos, item.data) == (
+        "Previsto", 1000, None, vencimento,
+    )
+
+
+def test_assinatura_no_cartao_segue_ciclo_e_preserva_fatura_paga(tmp_path):
+    from controle_financeiro.dados import Repositorio
+
+    base = salvar_cartao(Base(), "Cartão teste", 18, 25)
+    cartao_id = base.cartoes[0].id
+    adicionar_recorrencia(base, Recorrencia(
+        "assinatura", "Despesa", "Streaming", date(2026, 11, 19), 19, 3200,
+        essencial=False, forma="Cartão de crédito", cartao_id=cartao_id,
+    ))
+    dezembro = date(2026, 12, 25)
+    assert not lancamentos_do_periodo(base, date(2026, 11, 1), date(2026, 11, 30))
+    item, = lancamentos_do_periodo(base, dezembro, dezembro)
+    assert (item.data_compra, item.previsto_centavos) == (date(2026, 11, 19), 3200)
+    paga = registrar_pagamento(base, cartao_id=cartao_id, vencimento=dezembro,
+                               data_pagamento=dezembro, principal_centavos=3200)
+    alterar_recorrencia(paga, "assinatura", 2026, 12, 4000, seguintes=True)
+    janeiro = date(2027, 1, 25)
+    assert [f.total_centavos for f in faturas(paga, horizonte=janeiro) if f.vencimento <= janeiro] == [3200, 4000]
+    cancelar_recorrencia(paga, "assinatura", 2026, 12)
+    assert not lancamentos_do_periodo(paga, janeiro, janeiro)
+    registro, = lancamentos_do_periodo(paga, dezembro, dezembro)
+    assert registro.realizado_centavos == 3200
+    repo = Repositorio(tmp_path / "assinatura.xlsx")
+    repo.salvar(paga)
+    assert repo.carregar() == paga
 
 
 def test_saldo_depende_de_baixas_efetivas_e_vencido_so_entra_uma_vez():

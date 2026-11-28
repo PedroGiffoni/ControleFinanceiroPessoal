@@ -1,0 +1,71 @@
+{
+  "blender_version": "5.3.0",
+  "blend": {
+    "skinned_meshes": 108,
+    "weighted_vertices": 18214,
+    "triangles": 47916,
+    "skinned_triangles": 38696,
+    "mesh_objects": 127
+  },
+  "character_dimensions_xyz_m": [
+    0.5805,
+    0.5731,
+    1.5285
+  ],
+  "bones": 29,
+  "deform_bones": 21,
+  "ik_constraints": 4,
+  "shape_max_offsets_m": {
+    "viseme_A": 0.002074,
+    "viseme_B": 0.014158,
+    "viseme_C": 0.041065,
+    "viseme_D": 0.069023,
+    "viseme_E": 0.049643,
+    "viseme_F": 0.030164,
+    "viseme_G": 0.009019,
+    "viseme_H": 0.032123,
+    "viseme_X": 0.0,
+    "blink_L": 0.033201,
+    "blink_R": 0.033201,
+    "smile": 0.017068,
+    "brow_up": 0.019415,
+    "brow_down": 0.02123
+  },
+  "pose_checks": {
+    "greeting_hand_displacement_m": 0.5105,
+    "left_wrist_ik_error_m": 0.0
+  },
+  "glb": {
+    "bytes": 1715056,
+    "triangles": 44660,
+    "skins": 1,
+    "animations": 0,
+    "contract_nodes": [
+      "AvatarRoot",
+      "DollarSign",
+      "Cane",
+      "Wallet",
+      "Banknote",
+      "Coin"
+    ],
+    "contract_morphs": [
+      "viseme_A",
+      "viseme_B",
+      "viseme_C",
+      "viseme_D",
+      "viseme_E",
+      "viseme_F",
+      "viseme_G",
+      "viseme_H",
+      "viseme_X",
+      "blink_L",
+      "blink_R",
+      "smile",
+      "brow_up",
+      "brow_down"
+    ],
+    "materials": 20,
+    "primitives": 145,
+    "images": 0
+  }
+}

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sr. Cifrão · Propostas de arte</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, sans-serif;
+      background: #161717;
+      color: #f5efe1;
+      --muted: #c2beb4;
+      --line: #3c3b37;
+      --accent: #f5d77a;
+    }
+    body { margin: 0; }
+    main { width: min(1410px, calc(100% - 2 * clamp(16px, 4vw, 72px))); margin: auto; }
+    header { padding: clamp(40px, 7vw, 92px) 0 30px; border-bottom: 1px solid var(--line); }
+    h1 { margin: 0; font: 400 clamp(3.2rem, 7.4vw, 6.7rem)/.94 Georgia, serif; letter-spacing: -.06em; }
+    header p { margin: 20px 0 0; max-width: 55ch; color: var(--muted); line-height: 1.55; }
+    .propostas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; padding: 30px 0 40px; }
+    article { min-width: 0; }
+    h2 { display: flex; gap: 10px; align-items: baseline; margin: 0 0 7px; font: 400 1.8rem/1.2 Georgia, serif; }
+    h2 span { color: var(--accent); font: 600 .85rem/1 system-ui, sans-serif; }
+    article > p { color: var(--muted); font-size: .92rem; line-height: 1.45; margin: 0 0 16px; }
+    .temas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; overflow: hidden; border: 1px solid var(--line); border-radius: 12px; }
+    figure { display: grid; grid-template-rows: 1fr auto; margin: 0; padding: 10px 5px; }
+    figure img { display: block; width: 100%; aspect-ratio: 2 / 3; object-fit: contain; }
+    figcaption { font-size: .75rem; font-weight: 600; text-align: center; padding: 8px 2px 2px; }
+    .claro { background: #f7f8fa; color: #292c32; }
+    .escuro { background: #15181e; color: #d8dce5; }
+    a { display: inline-block; color: var(--accent); margin: 14px 0 0; text-underline-offset: .25em; font-size: .88rem; }
+    a:focus-visible { outline: 2px solid var(--accent); outline-offset: 5px; }
+    footer { border-top: 1px solid var(--line); padding: 16px 0 28px; color: var(--muted); font-size: .82rem; }
+    @media (max-width: 950px) { main { max-width: 550px; } .propostas { grid-template-columns: 1fr; gap: 36px; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Sr. Cifrão</h1>
+      <p>Três propostas para o mascote. Compare a silhueta e os acessórios nos fundos claro e escuro e escolha a direção para a modelagem.</p>
+    </header>
+    <section class="propostas" aria-label="Propostas de arte">
+      <article aria-labelledby="classico">
+        <h2 id="classico"><span>A</span> Clássico</h2>
+        <p>Postura ereta, casaco comprido e ouro envelhecido.</p>
+        <div class="temas">
+          <figure class="claro">
+            <img src="sr-cifrao-a-classico.png" alt="Pato idoso em pé, de cartola alta e casaco comprido, com bengala e cifrão dourado.">
+            <figcaption>Tema claro</figcaption>
+          </figure>
+          <figure class="escuro">
+            <img src="sr-cifrao-a-classico.png" alt="A mesma proposta Clássico sobre fundo escuro.">
+            <figcaption>Tema escuro</figcaption>
+          </figure>
+        </div>
+        <a href="sr-cifrao-a-classico.png">Abrir PNG do Clássico</a>
+      </article>
+      <article aria-labelledby="carismatico">
+        <h2 id="carismatico"><span>B</span> Carismático</h2>
+        <p>Formas arredondadas, casaco curto e gesto acolhedor.</p>
+        <div class="temas">
+          <figure class="claro">
+            <img src="sr-cifrao-b-carismatico.png" alt="Pato idoso de formas arredondadas em gesto de boas-vindas, com bengala e cifrão dourado.">
+            <figcaption>Tema claro</figcaption>
+          </figure>
+          <figure class="escuro">
+            <img src="sr-cifrao-b-carismatico.png" alt="A mesma proposta Carismático sobre fundo escuro.">
+            <figcaption>Tema escuro</figcaption>
+          </figure>
+        </div>
+        <a href="sr-cifrao-b-carismatico.png">Abrir PNG do Carismático</a>
+      </article>
+      <article aria-labelledby="premium">
+        <h2 id="premium"><span>C</span> Premium</h2>
+        <p>Silhueta esguia, alfaiataria estruturada e detalhes grafite.</p>
+        <div class="temas">
+          <figure class="claro">
+            <img src="sr-cifrao-c-premium.png" alt="Pato idoso de silhueta esguia e alfaiataria dourada, com bengala e cifrão polido.">
+            <figcaption>Tema claro</figcaption>
+          </figure>
+          <figure class="escuro">
+            <img src="sr-cifrao-c-premium.png" alt="A mesma proposta Premium sobre fundo escuro.">
+            <figcaption>Tema escuro</figcaption>
+          </figure>
+        </div>
+        <a href="sr-cifrao-c-premium.png">Abrir PNG do Premium</a>
+      </article>
+    </section>
+    <footer>Estudos conceituais em PNG gerados com ImageGen.</footer>
+  </main>
+</body>
+</html>

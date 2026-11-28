@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from uuid import uuid4
 
 if TYPE_CHECKING:
+    from .acordos import VinculoAcordo
     from .dados import Base, Lancamento
 
 
@@ -17,6 +18,14 @@ if TYPE_CHECKING:
 class Cartao:
     id: str
     nome: str
+    dia_fechamento: int
+    dia_vencimento: int
+
+
+@dataclass(frozen=True)
+class CicloCartao:
+    cartao_id: str
+    inicio: date
     dia_fechamento: int
     dia_vencimento: int
 
@@ -66,6 +75,14 @@ class Fatura:
     vencimento: date
     parcelas: tuple[ParcelaCartao, ...]
     pagamentos: tuple[PagamentoFatura, ...]
+    vinculos: tuple[VinculoAcordo, ...] = ()
+
+    @property
+    def coberturas(self) -> dict[str, int]:
+        resultado = defaultdict(int)
+        for item in self.vinculos:
+            resultado[item.parcela_id] += item.coberto_centavos
+        return dict(resultado)
 
     @property
     def total_centavos(self) -> int:
@@ -77,10 +94,16 @@ class Fatura:
 
     @property
     def saldo_centavos(self) -> int:
-        return self.total_centavos - self.principal_pago_centavos
+        return max(0, self.total_centavos - self.principal_pago_centavos - sum(self.coberturas.values()))
+
+    @property
+    def credito_centavos(self) -> int:
+        return max(0, self.principal_pago_centavos - self.total_centavos)
 
     @property
     def status(self) -> str:
+        if self.vinculos:
+            return "Parcialmente renegociada" if self.saldo_centavos else "Renegociada"
         if self.saldo_centavos == 0:
             return "Pago"
         if self.principal_pago_centavos:
@@ -101,7 +124,17 @@ def primeiro_vencimento(cartao: Cartao, dia_compra: date) -> date:
     return _mes(dia_compra, meses, cartao.dia_vencimento)
 
 
-def salvar_cartao(base: Base, nome: str, dia_fechamento: int, dia_vencimento: int, *, id: str = "") -> Base:
+def cartao_na_data(base: Base, cartao: Cartao, data_compra: date) -> Cartao:
+    regra = max((item for item in base.ciclos_cartao
+                 if item.cartao_id == cartao.id and item.inicio <= data_compra),
+                key=lambda item: item.inicio, default=None)
+    if regra is None:
+        return cartao
+    return replace(cartao, dia_fechamento=regra.dia_fechamento, dia_vencimento=regra.dia_vencimento)
+
+
+def salvar_cartao(base: Base, nome: str, dia_fechamento: int, dia_vencimento: int, *,
+                  id: str = "", inicio: date | None = None) -> Base:
     nome = nome.strip()
     if not nome:
         raise ValueError("Informe o nome do cartão.")
@@ -111,7 +144,18 @@ def salvar_cartao(base: Base, nome: str, dia_fechamento: int, dia_vencimento: in
         raise ValueError("Já existe um cartão com esse nome.")
     cartao = Cartao(id or uuid4().hex, nome, dia_fechamento, dia_vencimento)
     if id:
-        _buscar(base.cartoes, id, "Cartão")
+        anterior = _buscar(base.cartoes, id, "Cartão")
+        if inicio is not None:
+            inicio = inicio.replace(day=1)
+            vigente = cartao_na_data(base, anterior, inicio)
+            ciclos = base.ciclos_cartao
+            dias = (dia_fechamento, dia_vencimento)
+            if dias != (vigente.dia_fechamento, vigente.dia_vencimento):
+                ciclos = [item for item in ciclos if (item.cartao_id, item.inicio) != (id, inicio)]
+                ciclos.append(CicloCartao(id, inicio, *dias))
+            cartao = replace(anterior, nome=nome)
+            return replace(base, ciclos_cartao=ciclos,
+                           cartoes=[cartao if item.id == id else item for item in base.cartoes])
         return replace(base, cartoes=[cartao if item.id == id else item for item in base.cartoes])
     return replace(base, cartoes=[*base.cartoes, cartao])
 
@@ -134,15 +178,16 @@ def registrar_compra(
     categoria: str = "",
     essencial: bool | None = None,
     tags: str = "",
+    compra_id: str = "",
 ) -> Base:
-    cartao = _buscar(base.cartoes, cartao_id, "Cartão")
+    cartao = cartao_na_data(base, _buscar(base.cartoes, cartao_id, "Cartão"), data_compra)
     descricao = descricao.strip()
     if not descricao:
         raise ValueError("Informe a descrição da compra.")
     if valor_centavos <= 0 or not 1 <= quantidade_parcelas <= valor_centavos:
         raise ValueError("Informe um valor positivo de pelo menos R$ 0,01 por parcela.")
     compra = CompraCartao(
-        uuid4().hex, cartao_id, descricao, data_compra, valor_centavos,
+        compra_id or uuid4().hex, cartao_id, descricao, data_compra, valor_centavos,
         quantidade_parcelas, categoria.strip(), essencial, tags.strip(),
     )
     valor, resto = divmod(valor_centavos, quantidade_parcelas)
@@ -157,17 +202,57 @@ def registrar_compra(
     return replace(base, compras=[*base.compras, compra], parcelas=[*base.parcelas, *parcelas])
 
 
-def faturas(base: Base, *, ate: date | None = None) -> list[Fatura]:
-    cartoes_das_compras = {compra.id: compra.cartao_id for compra in base.compras}
+def serie_assinatura(compra_id: str) -> str:
+    return compra_id.removeprefix("assinatura:").rpartition(":")[0] if compra_id.startswith("assinatura:") else ""
+
+
+def compras_e_parcelas(base: Base, horizonte: date | None = None):
+    from .fluxo import _serie, _vencimento
+
+    horizonte = horizonte or _mes(date.today(), 2, 31)
+    compras = {item.id: item for item in base.compras}
+    parcelas = list(base.parcelas)
+    cartoes = {item.id: item for item in base.cartoes}
+    for regra in base.recorrencias:
+        cartao = cartoes.get(regra.cartao_id)
+        if cartao is None:
+            continue
+        mes = regra.inicio.replace(day=1)
+        while mes <= horizonte and (regra.fim is None or mes < regra.fim):
+            cobranca = _vencimento(regra, mes.year, mes.month)
+            identificador = f"assinatura:{_serie(regra)}:{mes:%Y-%m}"
+            if cobranca is not None and identificador not in compras:
+                vencimento = primeiro_vencimento(cartao_na_data(base, cartao, cobranca), cobranca)
+                compras[identificador] = CompraCartao(
+                    identificador, cartao.id, regra.descricao, cobranca, regra.valor_centavos, 1,
+                    regra.categoria, regra.essencial, regra.tags,
+                )
+                parcelas.append(ParcelaCartao(identificador, identificador, 1, regra.valor_centavos, vencimento))
+            if (mes.year, mes.month) == (horizonte.year, horizonte.month):
+                break
+            mes = _mes(mes, 1, 1)
+    return compras, parcelas
+
+
+def faturas(base: Base, *, ate: date | None = None, horizonte: date | None = None) -> list[Fatura]:
+    compras, parcelas_base = compras_e_parcelas(base, horizonte)
     parcelas = defaultdict(list)
     pagamentos = defaultdict(list)
-    for parcela in base.parcelas:
-        parcelas[cartoes_das_compras[parcela.compra_id], parcela.vencimento].append(parcela)
+    chaves = {}
+    vinculos = defaultdict(list)
+    for parcela in parcelas_base:
+        chave = (compras[parcela.compra_id].cartao_id, parcela.vencimento)
+        chaves[parcela.id] = chave
+        parcelas[chave].append(parcela)
+    for item in base.vinculos_acordo:
+        if item.parcela_id in chaves and (ate is None or item.data <= ate):
+            vinculos[chaves[item.parcela_id]].append(item)
     for pagamento in base.pagamentos_fatura:
         if ate is None or pagamento.data_pagamento <= ate:
             pagamentos[pagamento.cartao_id, pagamento.vencimento].append(pagamento)
     return [
-        Fatura(cartao_id, vencimento, tuple(parcelas[cartao_id, vencimento]), tuple(pagamentos[cartao_id, vencimento]))
+        Fatura(cartao_id, vencimento, tuple(parcelas[cartao_id, vencimento]), tuple(pagamentos[cartao_id, vencimento]),
+               tuple(vinculos[cartao_id, vencimento]))
         for cartao_id, vencimento in sorted(parcelas.keys() | pagamentos.keys(), key=lambda chave: chave[::-1])
     ]
 
@@ -185,11 +270,14 @@ def registrar_pagamento(
     motivo: str = "",
 ) -> Base:
     fatura = next(
-        (fatura for fatura in faturas(base) if fatura.cartao_id == cartao_id and fatura.vencimento == vencimento),
+        (fatura for fatura in faturas(base, horizonte=vencimento)
+         if fatura.cartao_id == cartao_id and fatura.vencimento == vencimento),
         None,
     )
     if fatura is None:
         raise ValueError("Selecione uma fatura com parcelas.")
+    if fatura.vinculos and data_pagamento < max(item.data for item in fatura.vinculos):
+        raise ValueError("A baixa do saldo restante deve ter data a partir da renegociação.")
     if principal_centavos <= 0:
         raise ValueError("Informe o valor do principal baixado.")
     if principal_centavos > fatura.saldo_centavos:
@@ -203,41 +291,66 @@ def registrar_pagamento(
         uuid4().hex, cartao_id, vencimento, data_pagamento,
         principal_centavos, juros_centavos, multa_centavos, desconto_centavos, motivo,
     )
-    return replace(base, pagamentos_fatura=[*base.pagamentos_fatura, pagamento])
+    compras, _ = compras_e_parcelas(base, vencimento)
+    existentes = {item.id for item in base.compras}
+    fixadas = [item for item in fatura.parcelas if item.compra_id not in existentes]
+    return replace(base, pagamentos_fatura=[*base.pagamentos_fatura, pagamento],
+                   compras=[*base.compras, *(compras[item.compra_id] for item in fixadas)],
+                   parcelas=[*base.parcelas, *fixadas])
 
 
 def ratear_principal(fatura: Fatura) -> dict[str, int]:
-    total = fatura.total_centavos
-    principal = fatura.principal_pago_centavos
+    pagos = {item.parcela_id: item.pago_centavos for item in fatura.vinculos}
+    pagos_antes = fatura.vinculos[-1].principal_fatura_centavos if fatura.vinculos else 0
+    cobertos = fatura.coberturas
+    limites = {p.id: p.valor_centavos - pagos.get(p.id, 0) - cobertos.get(p.id, 0) for p in fatura.parcelas}
+    total = sum(limites.values())
+    principal = min(max(0, fatura.principal_pago_centavos - pagos_antes), total)
     if not total:
-        return {}
+        return {p.id: pagos.get(p.id, 0) for p in fatura.parcelas}
     rateio = {}
     sobras = []
     for parcela in fatura.parcelas:
-        rateio[parcela.id], resto = divmod(parcela.valor_centavos * principal, total)
-        sobras.append((-resto, parcela.compra_id, parcela.numero, parcela.id))
+        rateio[parcela.id], resto = divmod(limites[parcela.id] * principal, total)
+        if resto:
+            sobras.append((-resto, parcela.compra_id, parcela.numero, parcela.id))
     falta = principal - sum(rateio.values())
     for _, _, _, id_parcela in sorted(sobras)[:falta]:
         rateio[id_parcela] += 1
-    return rateio
+    return {id_parcela: valor + pagos.get(id_parcela, 0) for id_parcela, valor in rateio.items()}
 
 
-def _validar_correcao(nova: Base) -> Base:
-    for fatura in faturas(nova):
-        if fatura.saldo_centavos < 0:
+class ExcedenteFatura(ValueError):
+    pass
+
+
+def _validar_correcao(base: Base, nova: Base, manter_credito: bool) -> Base:
+    antigas = {(item.cartao_id, item.vencimento): item for item in faturas(base) if item.vinculos}
+    propostas = faturas(nova)
+    propostas_por_chave = {(item.cartao_id, item.vencimento): item for item in propostas}
+    for chave, anterior in antigas.items():
+        item = propostas_por_chave.get(chave)
+        if item is None or {p.id: p for p in anterior.parcelas} != {p.id: p for p in item.parcelas}:
+            raise ValueError("Esta fatura está vinculada a um acordo. Preserve as parcelas de origem.")
+    if manter_credito:
+        return nova
+    creditos = {(item.cartao_id, item.vencimento): item.credito_centavos for item in faturas(base)}
+    for fatura in propostas:
+        if fatura.credito_centavos > creditos.get((fatura.cartao_id, fatura.vencimento), 0):
             data = fatura.vencimento.strftime("%d/%m/%Y")
-            reais, centavos = divmod(-fatura.saldo_centavos, 100)
-            raise ValueError(
+            reais, centavos = divmod(fatura.credito_centavos, 100)
+            raise ExcedenteFatura(
                 f"A alteração deixaria a fatura de {data} com R$ {reais},{centavos:02d} pagos a mais. "
                 "A correção fica pendente até decidir como tratar o excedente."
             )
     return nova
 
 
-def mover_parcela(base: Base, parcela_id: str, vencimento: date, *, seguintes: bool = False) -> Base:
+def mover_parcela(base: Base, parcela_id: str, vencimento: date, *,
+                  seguintes: bool = False, manter_credito: bool = False) -> Base:
     alvo = _buscar(base.parcelas, parcela_id, "Parcela")
     compra = _buscar(base.compras, alvo.compra_id, "Compra")
-    cartao = _buscar(base.cartoes, compra.cartao_id, "Cartão")
+    cartao = cartao_na_data(base, _buscar(base.cartoes, compra.cartao_id, "Cartão"), compra.data_compra)
     dia = cartao.dia_vencimento if _mes(vencimento, 0, cartao.dia_vencimento) == vencimento else vencimento.day
     parcelas = []
     for parcela in base.parcelas:
@@ -246,7 +359,7 @@ def mover_parcela(base: Base, parcela_id: str, vencimento: date, *, seguintes: b
         ):
             parcela = replace(parcela, vencimento=_mes(vencimento, parcela.numero - alvo.numero, dia))
         parcelas.append(parcela)
-    return _validar_correcao(replace(base, parcelas=parcelas))
+    return _validar_correcao(base, replace(base, parcelas=parcelas), manter_credito)
 
 
 def editar_compra(
@@ -261,6 +374,7 @@ def editar_compra(
     essencial: bool | None,
     tags: str,
     recalcular: bool = False,
+    manter_credito: bool = False,
 ) -> Base:
     compra = _buscar(base.compras, compra_id, "Compra")
     descricao = descricao.strip()
@@ -268,7 +382,7 @@ def editar_compra(
         raise ValueError("Informe a descrição da compra.")
     if valor_centavos <= 0 or not 1 <= quantidade_parcelas <= valor_centavos:
         raise ValueError("Informe um valor positivo de pelo menos R$ 0,01 por parcela.")
-    cartao = _buscar(base.cartoes, compra.cartao_id, "Cartão")
+    cartao = cartao_na_data(base, _buscar(base.cartoes, compra.cartao_id, "Cartão"), data_compra)
     nova_compra = replace(
         compra, descricao=descricao, data_compra=data_compra, valor_centavos=valor_centavos,
         quantidade_parcelas=quantidade_parcelas, categoria=categoria.strip(),
@@ -295,29 +409,38 @@ def editar_compra(
     nova = replace(base, parcelas=parcelas, compras=[
         nova_compra if item.id == compra_id else item for item in base.compras
     ])
-    return _validar_correcao(nova)
+    return _validar_correcao(base, nova, manter_credito)
 
 
-def lancamentos_cartao(base: Base, *, ate: date | None = None) -> list[Lancamento]:
+def lancamentos_cartao(base: Base, *, ate: date | None = None, horizonte: date | None = None) -> list[Lancamento]:
     from .dados import Lancamento
 
-    compras = {compra.id: compra for compra in base.compras}
+    compras, _ = compras_e_parcelas(base, horizonte)
     cartoes = {cartao.id: cartao.nome for cartao in base.cartoes}
     lancamentos = []
-    for fatura in faturas(base, ate=ate):
+    for fatura in faturas(base, ate=ate, horizonte=horizonte):
         rateio = ratear_principal(fatura)
+        coberturas = fatura.coberturas
         for parcela in fatura.parcelas:
             compra = compras[parcela.compra_id]
             descricao = compra.descricao
             if compra.quantidade_parcelas > 1:
                 descricao += f" ({parcela.numero}/{compra.quantidade_parcelas})"
+            coberto = coberturas.get(parcela.id, 0)
+            restante = parcela.valor_centavos - rateio[parcela.id] - coberto
+            status = ("Parcialmente renegociada" if restante else "Renegociada") if coberto else (
+                "Pago" if not restante else "Em fatura parcialmente paga" if fatura.principal_pago_centavos else "A pagar"
+            )
             lancamentos.append(Lancamento(
                 id=parcela.id, tipo="Despesa", descricao=descricao, data=fatura.vencimento,
                 previsto_centavos=parcela.valor_centavos,
                 realizado_centavos=rateio[parcela.id] if fatura.principal_pago_centavos else None,
-                status=fatura.status, origem=cartoes[fatura.cartao_id], forma="Cartão",
+                status=status, origem=cartoes[fatura.cartao_id], forma="Cartão",
                 data_compra=compra.data_compra, categoria=compra.categoria,
                 essencial=compra.essencial, tags=compra.tags,
+                recorrencia_id=serie_assinatura(compra.id),
+                cartao_id=compra.cartao_id,
+                renegociado_centavos=coberto,
             ))
     return lancamentos
 

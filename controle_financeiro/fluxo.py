@@ -22,6 +22,7 @@ class Recorrencia:
     forma: str = ""
     fim: date | None = None
     serie_id: str = ""
+    cartao_id: str = ""
 
 
 @dataclass(frozen=True)
@@ -59,7 +60,7 @@ def _validar_lancamento(
 def adicionar_lancamento(
     base: Base, *, tipo: str, descricao: str, data: date, valor_centavos: int,
     categoria: str = "", essencial: bool | None = None, tags: str = "", forma: str = "",
-    data_compra: date | None = None,
+    data_compra: date | None = None, conta_id: str = "",
 ) -> Lancamento:
     _validar_valor(valor_centavos)
     _validar_lancamento(tipo, descricao, data, valor_centavos, essencial)
@@ -67,7 +68,7 @@ def adicionar_lancamento(
         raise ValueError("Informe uma data de compra válida.")
     lancamento = Lancamento(
         uuid4().hex, tipo, descricao.strip(), data, valor_centavos, None, "Previsto",
-        categoria=categoria, essencial=essencial, tags=tags, forma=forma, data_compra=data_compra,
+        categoria=categoria, essencial=essencial, tags=tags, forma=forma, data_compra=data_compra, conta_id=conta_id,
     )
     base.lancamentos.append(lancamento)
     return lancamento
@@ -132,11 +133,20 @@ def _salvar_lancamento(base: Base, lancamento: Lancamento) -> Lancamento:
 def editar_lancamento(base: Base, id: str, **mudancas) -> Lancamento:
     editaveis = {
         "tipo", "descricao", "data", "previsto_centavos", "categoria", "essencial", "tags",
-        "forma", "data_compra", "cancelado",
+        "forma", "data_compra", "cancelado", "cartao_id", "conta_id",
     }
     if mudancas.keys() - editaveis:
         raise ValueError("Os campos informados não podem ser editados neste lançamento.")
     anterior = _buscar_lancamento(base, id)
+    if anterior.renegociado_centavos and any(
+            campo in mudancas and mudancas[campo] != getattr(anterior, campo)
+            for campo in ("previsto_centavos", "tipo", "data", "cancelado")):
+        raise ValueError("O valor, o vencimento e a situação do lançamento original fazem parte de um acordo.")
+    if anterior.origem.startswith("acordo:") and any(
+        campo in mudancas and mudancas[campo] != getattr(anterior, campo)
+        for campo in ("previsto_centavos", "tipo", "cancelado")
+    ):
+        raise ValueError("O valor previsto, o tipo e a situação da parcela fazem parte do acordo.")
     atualizado = replace(anterior, **mudancas)
     if atualizado.previsto_centavos is None and atualizado.realizado_centavos is None:
         raise ValueError("Informe o valor previsto do lançamento.")
@@ -165,9 +175,16 @@ def registrar_baixa(
     lancamento = _buscar_lancamento(base, id)
     if lancamento.cancelado or lancamento.data_baixa is not None:
         raise ValueError("O lançamento está cancelado ou já tem uma baixa confirmada.")
+    if lancamento.renegociado_centavos and (
+            lancamento.realizado_centavos is not None
+            or not 0 < valor_centavos <= (lancamento.previsto_liquido_centavos or 0)):
+        raise ValueError("A baixa deve corresponder ao saldo fora do acordo. Consulte o histórico da negociação.")
     if type(data) is not date:
         raise ValueError("Informe uma data de baixa válida.")
     _validar_valor(valor_centavos, aceita_zero=True)
+    acordo = next((item for item in base.parcelas_acordo if item.id == id), None)
+    if acordo is not None:
+        juros_centavos = juros_da_parcela(acordo, valor_centavos)
     _validar_valor(juros_centavos, aceita_zero=True)
     if juros_centavos > valor_centavos or (juros_centavos and lancamento.tipo != "Despesa"):
         raise ValueError("Os juros devem fazer parte do valor pago de uma despesa.")
@@ -175,11 +192,36 @@ def registrar_baixa(
     if referencia is None:
         referencia = lancamento.previsto_centavos
     motivo = motivo.strip()
-    if (referencia != valor_centavos or juros_centavos) and not motivo:
+    if (referencia != valor_centavos or (juros_centavos and acordo is None)) and not motivo:
         raise ValueError("Informe o motivo do ajuste ou dos juros na baixa.")
     return _salvar_lancamento(base, replace(
         lancamento, data_baixa=data, realizado_centavos=valor_centavos, motivo=motivo,
         juros_centavos=juros_centavos, status="Recebido" if lancamento.tipo == "Receita" else "Pago",
+    ))
+
+
+def juros_da_parcela(parcela, valor_centavos: int) -> int:
+    valor = min(valor_centavos, parcela.total_centavos)
+    if valor == parcela.total_centavos:
+        return parcela.juros_centavos
+    juros, resto = divmod(valor * parcela.juros_centavos, parcela.total_centavos)
+    return min(valor, juros + (2 * resto >= parcela.total_centavos))
+
+
+def cancelar_baixa(base: Base, id: str) -> Lancamento:
+    lancamento = _buscar_lancamento(base, id)
+    if lancamento.cancelado or lancamento.realizado_centavos is None:
+        raise ValueError("Selecione um lançamento com valor realizado.")
+    if lancamento.origem.startswith("estorno:"):
+        raise ValueError("Esta baixa corresponde a um estorno já registrado.")
+    if any(item.origem == f"estorno:{id}" and not item.cancelado for item in base.lancamentos):
+        raise ValueError("A baixa tem estornos vinculados e não pode ser cancelada por esta opção.")
+    previsto = lancamento.previsto_centavos
+    if previsto is None:
+        previsto = lancamento.realizado_centavos
+    return _salvar_lancamento(base, replace(
+        lancamento, previsto_centavos=previsto, realizado_centavos=None,
+        data_baixa=None, juros_centavos=0, motivo="", status="Previsto",
     ))
 
 
@@ -212,6 +254,10 @@ def adicionar_recorrencia(base: Base, recorrencia: Recorrencia) -> Recorrencia:
     )
     if type(recorrencia.dia) is not int or not 1 <= recorrencia.dia <= 31:
         raise ValueError("Escolha um dia mensal entre 1 e 31.")
+    if recorrencia.cartao_id and (
+        recorrencia.tipo != "Despesa" or not any(c.id == recorrencia.cartao_id for c in base.cartoes)
+    ):
+        raise ValueError("Selecione um cartão cadastrado para a despesa recorrente.")
     if recorrencia.fim is not None and (type(recorrencia.fim) is not date or recorrencia.fim <= recorrencia.inicio):
         raise ValueError("O fim da recorrência precisa ser posterior ao início.")
     nova = replace(
@@ -239,6 +285,15 @@ def alterar_recorrencia(
 ) -> None:
     _validar_valor(valor_centavos)
     regra, vencimento = _regra_no_mes(base, serie_id, ano, mes)
+    if regra.cartao_id and not seguintes:
+        raise ValueError("Para mudar o valor da assinatura no cartão, escolha esta e as próximas cobranças.")
+    if regra.cartao_id:
+        corte = max(date(ano, mes, 1), regra.inicio)
+        ultima = max((r for r in base.recorrencias if _serie(r) == serie_id), key=lambda r: r.inicio)
+        _encerrar_vigencias(base, serie_id, corte)
+        base.recorrencias.append(replace(regra, id=uuid4().hex, serie_id=serie_id, inicio=corte,
+                                         fim=ultima.fim, valor_centavos=valor_centavos))
+        return
     ocorrencia = _buscar_lancamento(base, _ocorrencia(regra, vencimento).id)
     if ocorrencia.realizado_centavos is None and not ocorrencia.cancelado:
         _salvar_lancamento(base, replace(ocorrencia, previsto_centavos=valor_centavos))
@@ -277,6 +332,8 @@ def _lancamentos_proprios(base: Base, inicio: date, fim: date) -> list[Lancament
     primeiro_mes = inicio.year * 12 + inicio.month - 1
     ultimo_mes = fim.year * 12 + fim.month - 1
     for regra in base.recorrencias:
+        if regra.cartao_id:
+            continue
         primeiro = max(primeiro_mes, regra.inicio.year * 12 + regra.inicio.month - 1)
         ultimo = min(ultimo_mes, regra.fim.year * 12 + regra.fim.month - 1) if regra.fim else ultimo_mes
         for indice in range(primeiro, ultimo + 1):
@@ -296,7 +353,7 @@ def lancamentos_do_periodo(base: Base, inicio: date, fim: date) -> list[Lancamen
     if fim < inicio:
         raise ValueError("O final do período deve ser igual ou posterior ao início.")
     registros = _lancamentos_proprios(base, inicio, fim)
-    registros.extend(registro for registro in lancamentos_cartao(base) if inicio <= registro.data <= fim)
+    registros.extend(registro for registro in lancamentos_cartao(base, horizonte=fim) if inicio <= registro.data <= fim)
     return sorted(registros, key=lambda registro: (registro.data, registro.id))
 
 
@@ -304,7 +361,9 @@ def _pendente(registro: Lancamento, corte: date) -> int:
     if registro.cancelado:
         return 0
     if registro.realizado_centavos is None or (registro.data_baixa is not None and registro.data_baixa > corte):
-        return registro.previsto_centavos or 0
+        return registro.previsto_liquido_centavos or 0
+    if registro.renegociado_centavos:
+        return max(0, (registro.previsto_liquido_centavos or 0) - (registro.realizado_centavos or 0))
     return 0
 
 
@@ -319,9 +378,9 @@ def lancamentos_mes(base: Base, ano: int, mes: int, hoje: date | None = None) ->
         registro for registro in _lancamentos_proprios(base, date.min, fim)
         if inicio <= registro.data or _pendente(registro, corte)
     ]
-    for registro in lancamentos_cartao(base, ate=corte):
+    for registro in lancamentos_cartao(base, ate=corte, horizonte=fim):
         if registro.data <= fim and (
-            inicio <= registro.data or (registro.previsto_centavos or 0) > (registro.realizado_centavos or 0)
+            inicio <= registro.data or (registro.previsto_liquido_centavos or 0) > (registro.realizado_centavos or 0)
         ):
             registros.append(registro)
     return sorted(registros, key=lambda registro: (registro.data, registro.id))
@@ -351,11 +410,29 @@ def movimentos_do_periodo(base: Base, inicio: date, fim: date) -> list[tuple[dat
     return sorted(movimento for movimento in _movimentos(base) if inicio <= movimento[0] <= fim)
 
 
-def resumo_mes(base: Base, ano: int, mes: int, hoje: date | None = None) -> ResumoMes:
+def pendencias_gerais(base: Base, hoje: date | None = None) -> tuple[int, int]:
+    from .cartoes import lancamentos_cartao
+
+    corte = hoje or date.today()
+    fim_mes = corte.replace(day=monthrange(corte.year, corte.month)[1])
+    totais = {"Receita": 0, "Despesa": 0}
+    for item in _lancamentos_proprios(base, date.min, fim_mes):
+        totais[item.tipo] += _pendente(item, corte)
+    for item in base.lancamentos:
+        if item.data > fim_mes:
+            totais[item.tipo] += _pendente(item, corte)
+    totais["Despesa"] += sum(
+        max(0, (item.previsto_liquido_centavos or 0) - (item.realizado_centavos or 0))
+        for item in lancamentos_cartao(base, ate=corte) if not item.cancelado
+    )
+    return totais["Receita"], totais["Despesa"]
+
+
+def resumo_mes(base: Base, ano: int, mes: int, hoje: date | None = None, *, ate: date | None = None) -> ResumoMes:
     from .cartoes import lancamentos_cartao
 
     inicio = date(ano, mes, 1)
-    fim = date(ano, mes, monthrange(ano, mes)[1])
+    fim = ate or date(ano, mes, monthrange(ano, mes)[1])
     corte = min(hoje or date.today(), fim)
     movimentos = _movimentos(base)
     entradas = sum(entrada for dia, entrada, _, _ in movimentos if inicio <= dia <= corte)
@@ -366,13 +443,18 @@ def resumo_mes(base: Base, ano: int, mes: int, hoje: date | None = None) -> Resu
         pendentes[registro.tipo] += _pendente(registro, corte)
         if not registro.cancelado and registro.realizado_centavos is not None and registro.data_baixa is None:
             baixas_sem_data += 1
-    for registro in lancamentos_cartao(base, ate=corte):
+    for registro in lancamentos_cartao(base, ate=corte, horizonte=fim):
         if not registro.cancelado and registro.data <= fim:
-            pendentes["Despesa"] += max(0, (registro.previsto_centavos or 0) - (registro.realizado_centavos or 0))
+            pendentes["Despesa"] += max(0, (registro.previsto_liquido_centavos or 0) - (registro.realizado_centavos or 0))
 
     saldo_abertura = saldo_disponivel = projecao = None
     abertura = base.abertura
     if abertura is not None:
+        movimentos.extend(
+            (item.data, item.valor_centavos, 0, 0) if item.tipo == "Resgate"
+            else (item.data, 0, item.valor_centavos, 0)
+            for item in base.investimentos
+        )
         if abertura.data <= inicio:
             saldo_abertura = abertura.saldo_centavos + sum(
                 entrada - saida for dia, entrada, saida, _ in movimentos if abertura.data <= dia < inicio and dia <= corte

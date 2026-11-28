@@ -1,4 +1,4 @@
-# Controle Financeiro Pessoal
+# Conta Certa
 
 ![Python 3.14](https://img.shields.io/badge/Python-3.14-3776AB) ![Windows](https://img.shields.io/badge/Plataforma-Windows-2472AD) ![Interface PySide6](https://img.shields.io/badge/Interface-PySide6-2E7D5B) ![Dados XLSX](https://img.shields.io/badge/Dados-XLSX-28724F)
 
@@ -26,6 +26,12 @@ As capturas abaixo foram feitas na aplicação com uma base fictícia.
 
 ![Dashboard com cartões de entradas, saídas e movimento líquido, gráficos temporais e ranking de categorias](docs/prints/dashboard.png)
 
+### Paru
+
+![Ilustração 2D do Paru com roupa azul-marinho, bengala e cifrão dourado](controle_financeiro/assets/paru-claro.png)
+
+Ilustração do personagem. Na aba **Assistente**, as sequências de imagens acompanham a digitação, a escuta e a resposta.
+
 ## Funcionalidades
 
 | Área | O que você pode fazer |
@@ -34,6 +40,11 @@ As capturas abaixo foram feitas na aplicação com uma base fictícia.
 | Cartões | Cadastrar cartões, lançar compras parceladas, consultar faturas e registrar pagamentos parciais com rateio. |
 | Recorrências | Agendar receitas e despesas mensais, ajustar uma ocorrência ou atualizar as seguintes. |
 | Dashboard | Consultar períodos diários, mensais e anuais, comparar anos e ver valores por categoria e juros. |
+| Planejamento | Definir limites por categoria, projetar o saldo diariamente, organizar contas e conciliar extratos OFX ou CSV. |
+| Exportação | Salvar o recorte do dashboard em CSV, XLSX ou PDF. |
+| Assistente | Consultar entradas, despesas, categorias, faturas e juros em português, usando dados e cálculos locais. |
+| AnotaBot | Consultar e preparar operações pelo Telegram, com confirmação antes da gravação. |
+| Paru em 2D | O assistente usa imagens 2D. Com o Gemini configurado, você pode gravar uma pergunta, revisar a transcrição antes de enviar e ouvir a resposta usando a voz do Windows. |
 | Importação | Ler o leiaute histórico de 2025 e 2026, preservar a origem das linhas e revisar ambiguidades. A reimportação da mesma fonte evita duplicatas. |
 | Preferências | Alternar tema claro e escuro, reduzir animações e configurar abertura com a sessão do Windows no aplicativo empacotado. |
 | Backup | Criar e restaurar cópias do XLSX com validação antes da substituição. |
@@ -62,9 +73,9 @@ O executável instalado usa o diretório local do usuário quando o atalho não 
 
 1. **Defina o saldo de abertura.** Em **Configurações → Saldo inicial**, informe o saldo imediatamente anterior aos movimentos da data escolhida.
 2. **Registre o mês.** Em **Lançamentos**, escolha ano e mês. Use **Novo lançamento** para cadastrar um valor previsto e **Registrar baixa** quando souber o valor e a data efetiva.
-3. **Use cartões e recorrências.** Cadastre compras parceladas na aba **Cartões**. No fluxo de caixa, **Forma de pagamento** permite classificar um lançamento existente sem duplicá-lo na fatura. Use **Recorrências** para cobranças mensais.
+3. **Use cartões e recorrências.** Cadastre o cartão na aba **Cartões**. Em **Lançamentos → Novo lançamento**, escolha **Cartão de crédito** e informe o cartão, a data da compra, a quantidade de parcelas e o valor de cada uma. Ao editar o cartão, selecione o mês da compra a partir do qual a regra muda. As parcelas já atribuídas mantêm seus vencimentos. Em **Faturas e pagamentos**, uma correção pode manter o excedente como crédito na fatura original, com o pagamento efetivo preservado. Use **Recorrências** para cobranças mensais.
 4. **Consulte os resultados.** No **Dashboard**, ajuste o período e os filtros. Use a aba **Lançamentos** do dashboard para ver os registros do recorte.
-5. **Confira a importação.** Em **Configurações → Importar histórico de 2025 e 2026**, escolha um XLSX no leiaute legado. A aba **Pendências** mostra a origem e o motivo das linhas que exigem revisão.
+5. **Confira a importação.** Em **Configurações → Importar histórico de 2025 e 2026**, escolha um XLSX no leiaute legado. A prévia mostra os totais mensais dos novos lançamentos, os itens e as divergências antes de confirmar. Após a gravação, a aba **Pendências** reúne as linhas que exigem revisão.
 6. **Guarde uma cópia.** Use **Criar backup** antes de restaurar uma versão anterior ou fazer alterações extensas.
 
 Também é possível importar pelo terminal:
@@ -72,6 +83,12 @@ Também é possível importar pelo terminal:
 ```powershell
 & ./.venv/Scripts/python.exe importar.py 'C:/MeuControle/Historico.xlsx'
 ```
+
+### Renegociação de dívida
+
+Em **Lançamentos → Renegociar dívida**, selecione o saldo de faturas inteiras ou as parcelas em aberto de vários cartões e meses. A prévia detalha as dívidas incluídas e o principal, os juros, os encargos e o desconto de cada nova parcela. Os lançamentos originais ficam no histórico e o saldo coberto sai do total a pagar. Use **Ver acordo** em um lançamento vinculado para consultar o detalhamento.
+
+Em **Dashboard → Juros**, os juros previstos dos acordos aparecem pelo vencimento e os juros realizados pela data da baixa.
 
 ## Arquitetura
 
@@ -88,6 +105,8 @@ flowchart LR
 | `iniciar.py` | Entrada da aplicação desktop. |
 | `controle_financeiro/` | Interface PySide6, cálculos em centavos inteiros, importação e persistência com openpyxl. |
 | `testes/` | Testes de fluxo, cartões, dashboard, revisão e armazenamento. |
+| `Skills_Controle_Financeiro_V1/` | Requisitos, planejamento e skills específicas do projeto. |
+| `Sr-Cifrao-Starter/` | Estudos do personagem e protótipos de modelagem, com instruções próprias. |
 | `build.ps1`, `instalar.ps1` | Empacotamento com PyInstaller e instalação local por usuário. |
 | `gerar_prints.py`, `docs/prints/` | Geração e capturas reais com dados de demonstração. |
 
@@ -99,7 +118,7 @@ flowchart LR
 & ./build.ps1 -Python ./.venv/Scripts/python.exe
 ```
 
-O build gera o aplicativo em `dist/painel-financeiro/ControleFinanceiro/`. Após empacotar, execute **Instalar Controle Financeiro.cmd** para criar ou atualizar o atalho no Menu Iniciar. Preserve a pasta inteira do pacote, incluindo `_internal`, ao distribuir o executável.
+O build gera o aplicativo em `dist/conta-certa/ControleFinanceiro/`. Após empacotar, execute **Instalar Controle Financeiro.cmd** para criar ou atualizar o atalho no Menu Iniciar. Preserve a pasta inteira do pacote, incluindo `_internal`, ao distribuir o executável.
 
 Para renovar os prints com dados fictícios:
 
@@ -112,8 +131,37 @@ Para renovar os prints com dados fictícios:
 - Aplicação local para Windows, com uma base de trabalho por usuário e bloqueio de gravação concorrente.
 - O importador atende ao leiaute legado do projeto. Linhas ambíguas exigem revisão, e datas efetivas sem comprovação permanecem em aberto.
 - O saldo de caixa depende do saldo inicial e das datas efetivas das baixas. O movimento líquido no dashboard mostra entradas menos saídas do recorte.
-- A integração com IA permanece pendente. A execução atual é offline.
-- O Paru com imagens 2D é a direção visual aprovada e está na versão de desenvolvimento local. A versão publicada neste repositório ainda não inclui o Paru. O protótipo 3D foi reprovado na revisão.
+- O assistente funciona offline com consultas por assunto e pode usar o Gemini para interpretar perguntas. Os totais são calculados pelo aplicativo com os mesmos critérios do dashboard.
 - Dados pessoais, backups, binários locais e credenciais ficam fora do repositório.
 
 Para contribuir, abra uma [issue](https://github.com/PedroGiffoni/ControleFinanceiroPessoal/issues) com passos de reprodução e use dados fictícios nos exemplos.
+
+### Assistente com Gemini
+
+Crie uma chave no [Google AI Studio](https://aistudio.google.com/apikey) e preencha `GEMINI_API_KEY=` no arquivo `.env`. Coloque o arquivo ao lado de `iniciar.py` ao executar do projeto ou ao lado do executável ao usar uma versão empacotada. O Assistente e o AnotaBot usam a chave automaticamente. Guarde o `.env` localmente.
+
+```dotenv
+GEMINI_API_KEY=
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_USER_ID=
+```
+
+O Gemini recebe o texto da pergunta, o recorte da última consulta e trechos recentes da conversa para entender continuidades como “E no mês passado?”. Para redigir respostas sobre totais, recebe um resumo com os valores mascarados. A planilha, os cálculos, os valores do resumo e as listas detalhadas ficam no computador. Em caso de falha ou cota atingida, a busca local continua funcionando.
+
+O AnotaBot usa essa mesma configuração para interpretar consultas do Telegram. Você pode pedir “Qual a descrição dessas receitas?” após uma consulta de receitas ou “Quanto foi a conta de energia Enel esse mês?”. Os valores e as datas vêm da base do Conta Certa. O registro de despesas continua exigindo a confirmação do rascunho.
+
+O Paru, na aba **Assistente**, e o AnotaBot podem interpretar pedidos como “Registre R$ 45 de mercado”, “Recebi R$ 200 de reembolso”, “Altere o valor previsto de Aluguel para R$ 1.500” e “Dê baixa em Aluguel hoje”. Confira o resumo antes de confirmar. Se houver lançamentos com a mesma descrição, informe o vencimento original. Para compras parceladas pelo Telegram, use `/compra`. Edite compras e registre baixas de faturas nos formulários do Windows.
+
+Na aba **Assistente**, use **Gravar áudio** e depois **Encerrar gravação**. A gravação é enviada ao Gemini para transcrição. Confira ou edite o texto antes de enviar. A leitura da resposta usa a síntese de voz do Windows. O fluxo funciona por turnos.
+
+O Paru em 2D é a direção visual aprovada. O protótipo 3D foi reprovado na revisão e ficou fora da implementação.
+
+### Registrar gastos pelo AnotaBot no Telegram
+
+1. No Telegram, abra [@BotFather](https://t.me/BotFather) e use `/newbot` para criar um bot.
+2. Preencha `TELEGRAM_BOT_TOKEN=` no mesmo `.env` do Gemini. O AnotaBot conecta ao abrir o Conta Certa.
+3. Preencha `TELEGRAM_USER_ID=` com seu ID numérico e reabra o app. Se precisar descobrir o ID, deixe esse campo vazio, abra o chat privado do bot e envie `/id`. Somente o ID autorizado pode consultar ou registrar lançamentos.
+4. Envie `Paguei R$ 47,80 no mercado no Pix` para um gasto pago hoje ou `/gasto 47,80 Supermercado` para um gasto previsto para hoje. O bot é explícito sobre o que entendeu e fornece um comando `/confirmar` com o código do rascunho.
+5. Use `/saldo` para consultar o saldo registrado. Perguntas sobre gastos, entradas, juros e faturas podem ser interpretadas pelo Gemini quando ele estiver ativado.
+
+O Windows precisa permanecer ligado, conectado e com o aplicativo aberto. A integração usa a [Bot API via polling](https://core.telegram.org/bots/api#getting-updates). O cadastro pelo chat atende a despesas simples de hoje. Use o formulário do Windows para escolher outras datas, cartões, parcelas ou editar o lançamento.
