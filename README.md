@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/prints/conta-certa-marca.png" width="480" alt="Conta Certa, com o monograma C e um sinal de conferência dourado">
+</p>
+
 # Conta Certa
 
 ![Python 3.14](https://img.shields.io/badge/Python-3.14-3776AB) ![Windows](https://img.shields.io/badge/Plataforma-Windows-2472AD) ![Interface PySide6](https://img.shields.io/badge/Interface-PySide6-2E7D5B) ![Dados XLSX](https://img.shields.io/badge/Dados-XLSX-28724F)
@@ -10,16 +14,18 @@ O Conta Certa é um aplicativo de desktop para organizar o orçamento pessoal, a
 
 - [Novidades desta versão](#novidades-desta-versão)
 - [Telas](#telas)
+- [Identidade visual](#identidade-visual)
 - [Funcionalidades](#funcionalidades)
 - [Instalação e execução](#instalação-e-execução)
 - [Como usar](#como-usar)
-- [Integrações opcionais](#integrações-opcionais)
 - [Arquitetura](#arquitetura)
 - [Testes e empacotamento](#testes-e-empacotamento)
 - [Status e limites](#status-e-limites)
+- [Integrações opcionais](#integrações-opcionais)
 
 ## Novidades desta versão
 
+- **Nova identidade visual.** O monograma aparece no cabeçalho dos temas claro e escuro e no ícone da janela e do executável Windows.
 - **Lançamentos com mais espaço.** As setas nas divisórias recolhem os filtros e os gráficos. Arraste as divisórias para ajustar a largura.
 - **Saldos em destaque.** O saldo do mês anterior e o saldo atual ficam acima dos totais previstos e realizados do período. A coluna **Pagamento** mostra a forma usada ou o nome do cartão.
 - **Ações na própria linha.** Dê um clique duplo para editar ou use o botão direito para ver as ações disponíveis, como dar baixa, consultar a fatura e ver o acordo. Em linhas elegíveis, também é possível arrastar para a esquerda para revelar a lixeira. A exclusão pede confirmação.
@@ -53,6 +59,17 @@ As capturas abaixo foram feitas na aplicação com uma base fictícia.
 ![Ilustração 2D do Paru com roupa azul-marinho, bengala e cifrão dourado](controle_financeiro/assets/paru-claro.png)
 
 Ilustração do personagem. Na aba **Assistente**, as sequências de imagens acompanham a digitação, a escuta e a resposta.
+
+## Identidade visual
+
+O monograma combina o **C** de Conta Certa com um sinal de conferência dourado, em referência à revisão de lançamentos e pagamentos. A assinatura horizontal usa azul-marinho e Segoe UI Semibold. O Paru é o personagem da aba **Assistente**.
+
+| Recurso | Uso |
+| --- | --- |
+| [Assinatura horizontal em PNG](docs/prints/conta-certa-marca.png) | Capas e materiais de apresentação. |
+| [Símbolo em SVG](controle_financeiro/assets/conta-certa.svg) | Material gráfico que precisa manter a nitidez em diferentes tamanhos. |
+| [Ícone do Windows em ICO](controle_financeiro/assets/conta-certa.ico) | Janela, cabeçalho e executável, com nove tamanhos de 16 a 256 px. |
+| [Guia de identidade visual](docs/identidade-visual.md) | Paleta, tipografia, margens e tamanhos de aplicação. |
 
 ## Funcionalidades
 

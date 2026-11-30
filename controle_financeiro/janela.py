@@ -11,8 +11,8 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from uuid import uuid4
 
-from PySide6.QtCore import QLocale, QSettings, QSignalBlocker, QTimer, Qt
-from PySide6.QtGui import QAction, QCloseEvent, QColor, QFont, QKeySequence, QPalette, QShortcut
+from PySide6.QtCore import QLocale, QSettings, QSignalBlocker, QSize, QTimer, Qt
+from PySide6.QtGui import QAction, QCloseEvent, QColor, QFont, QIcon, QKeySequence, QPalette, QShortcut
 from PySide6.QtTextToSpeech import QTextToSpeech
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -188,6 +188,7 @@ class Janela(QMainWindow):
         self.tema = "claro"
 
         self.setWindowTitle("Conta Certa")
+        self.setWindowIcon(QIcon(str(Path(__file__).with_name("assets") / "conta-certa.ico")))
         self.resize(1280, 780)
         self.setMinimumSize(820, 520)
         self._montar_interface()
@@ -210,6 +211,10 @@ class Janela(QMainWindow):
         self.setCentralWidget(central)
 
         topo = QHBoxLayout()
+        topo.setSpacing(10)
+        simbolo = QLabel()
+        simbolo.setPixmap(self.windowIcon().pixmap(QSize(32, 32), self.devicePixelRatioF()))
+        topo.addWidget(simbolo)
         titulo = QLabel("Conta Certa")
         titulo.setObjectName("titulo")
         topo.addWidget(titulo, 1)
@@ -1944,7 +1949,7 @@ class Janela(QMainWindow):
         QApplication.setPalette(paleta)
         self.setStyleSheet(
             f"""
-            #titulo {{ font-size: 27px; font-weight: 650; }}
+            #titulo {{ font-size: 25px; font-weight: 650; }}
             #status, #resumo, #rotuloIndicador {{ color: {cores['secundario']}; }}
             #indicadores {{ background: {cores['painel']}; border-radius: 9px; border-left: 4px solid {cores['acao']}; }}
             #filtrosLaterais, #painelRelatorio {{ background: {cores['painel']}; border-radius: 9px; }}
