@@ -2,17 +2,27 @@
 
 ![Python 3.14](https://img.shields.io/badge/Python-3.14-3776AB) ![Windows](https://img.shields.io/badge/Plataforma-Windows-2472AD) ![Interface PySide6](https://img.shields.io/badge/Interface-PySide6-2E7D5B) ![Dados XLSX](https://img.shields.io/badge/Dados-XLSX-28724F)
 
-Aplicativo de desktop para acompanhar receitas, despesas, cartões e recorrências. O fluxo mensal reúne saldo, projeção e lançamentos. O dashboard permite comparar entradas, saídas e categorias. Depois de instalado, o aplicativo funciona offline com uma base XLSX local.
+O Conta Certa é um aplicativo de desktop para organizar o orçamento pessoal, acompanhar receitas e despesas e conferir o que já entrou ou saiu do caixa. O fluxo mensal reúne saldo, projeção e lançamentos. O dashboard permite comparar entradas, saídas e categorias. Depois de instalado, o aplicativo funciona offline com uma base XLSX local.
+
+[Repositório](https://github.com/PedroGiffoni/ControleFinanceiroPessoal) · [Guia de instalação no Windows](GUIA-WINDOWS.md) · [Problemas e sugestões](https://github.com/PedroGiffoni/ControleFinanceiroPessoal/issues)
 
 ## Sumário
 
+- [Novidades desta versão](#novidades-desta-versão)
 - [Telas](#telas)
 - [Funcionalidades](#funcionalidades)
 - [Instalação e execução](#instalação-e-execução)
 - [Como usar](#como-usar)
+- [Integrações opcionais](#integrações-opcionais)
 - [Arquitetura](#arquitetura)
 - [Testes e empacotamento](#testes-e-empacotamento)
 - [Status e limites](#status-e-limites)
+
+## Novidades desta versão
+
+- **Lançamentos com mais espaço.** As setas nas divisórias recolhem os filtros e os gráficos. Arraste as divisórias para ajustar a largura.
+- **Saldos em destaque.** O saldo do mês anterior e o saldo atual ficam acima dos totais previstos e realizados do período. A coluna **Pagamento** mostra a forma usada ou o nome do cartão.
+- **Ações na própria linha.** Dê um clique duplo para editar ou use o botão direito para ver as ações disponíveis, como dar baixa, consultar a fatura e ver o acordo. Em linhas elegíveis, também é possível arrastar para a esquerda para revelar a lixeira. A exclusão pede confirmação.
 
 ## Telas
 
@@ -22,9 +32,21 @@ As capturas abaixo foram feitas na aplicação com uma base fictícia.
 
 ![Fluxo de caixa com indicadores de saldo, gráficos e uma área ampla de detalhamento dos lançamentos](docs/prints/lancamentos.png)
 
+### Grade de lançamentos
+
+![Grade de lançamentos em tema claro com filtros e gráficos recolhidos e a coluna Pagamento visível](docs/prints/lancamentos-grade.png)
+
 ### Dashboard
 
 ![Dashboard com cartões de entradas, saídas e movimento líquido, gráficos temporais e ranking de categorias](docs/prints/dashboard.png)
+
+### Planejamento
+
+![Aba Planejamento com limites fictícios e valores realizados, comprometidos e disponíveis por categoria](docs/prints/planejamento.png)
+
+### Assistente
+
+![Aba Assistente com o personagem Paru e os controles de texto e áudio](docs/prints/assistente.png)
 
 ### Paru
 
@@ -41,6 +63,7 @@ Ilustração do personagem. Na aba **Assistente**, as sequências de imagens aco
 | Recorrências | Agendar receitas e despesas mensais, ajustar uma ocorrência ou atualizar as seguintes. |
 | Dashboard | Consultar períodos diários, mensais e anuais, comparar anos e ver valores por categoria e juros. |
 | Planejamento | Definir limites por categoria, projetar o saldo diariamente, organizar contas e conciliar extratos OFX ou CSV. |
+| Investimentos | Registrar aportes e resgates e consultar os movimentos cadastrados. |
 | Exportação | Salvar o recorte do dashboard em CSV, XLSX ou PDF. |
 | Assistente | Consultar entradas, despesas, categorias, faturas e juros em português, usando dados e cálculos locais. |
 | AnotaBot | Consultar e preparar operações pelo Telegram, com confirmação antes da gravação. |
@@ -72,7 +95,7 @@ O executável instalado usa o diretório local do usuário quando o atalho não 
 ## Como usar
 
 1. **Defina o saldo de abertura.** Em **Configurações → Saldo inicial**, informe o saldo imediatamente anterior aos movimentos da data escolhida.
-2. **Registre o mês.** Em **Lançamentos**, escolha ano e mês. Use **Novo lançamento** para cadastrar um valor previsto e **Registrar baixa** quando souber o valor e a data efetiva.
+2. **Registre o mês.** Em **Lançamentos**, escolha ano e mês. Use **Novo lançamento** para cadastrar um valor previsto e **Dar baixa** no menu da linha quando souber o valor e a data efetiva.
 3. **Use cartões e recorrências.** Cadastre o cartão na aba **Cartões**. Em **Lançamentos → Novo lançamento**, escolha **Cartão de crédito** e informe o cartão, a data da compra, a quantidade de parcelas e o valor de cada uma. Ao editar o cartão, selecione o mês da compra a partir do qual a regra muda. As parcelas já atribuídas mantêm seus vencimentos. Em **Faturas e pagamentos**, uma correção pode manter o excedente como crédito na fatura original, com o pagamento efetivo preservado. Use **Recorrências** para cobranças mensais.
 4. **Consulte os resultados.** No **Dashboard**, ajuste o período e os filtros. Use a aba **Lançamentos** do dashboard para ver os registros do recorte.
 5. **Confira a importação.** Em **Configurações → Importar histórico de 2025 e 2026**, escolha um XLSX no leiaute legado. A prévia mostra os totais mensais dos novos lançamentos, os itens e as divergências antes de confirmar. Após a gravação, a aba **Pendências** reúne as linhas que exigem revisão.
@@ -86,11 +109,13 @@ Também é possível importar pelo terminal:
 
 ### Renegociação de dívida
 
-Em **Lançamentos → Renegociar dívida**, selecione o saldo de faturas inteiras ou as parcelas em aberto de vários cartões e meses. A prévia detalha as dívidas incluídas e o principal, os juros, os encargos e o desconto de cada nova parcela. Os lançamentos originais ficam no histórico e o saldo coberto sai do total a pagar. Use **Ver acordo** em um lançamento vinculado para consultar o detalhamento.
+Em **Lançamentos → Renegociar dívida**, selecione saldos de faturas, parcelas em aberto ou despesas históricas elegíveis. A prévia detalha as dívidas incluídas e o principal, os juros, os encargos e o desconto de cada nova parcela. Os lançamentos originais ficam no histórico e o saldo coberto sai do total a pagar. Use **Ver acordo** em um lançamento vinculado para consultar o detalhamento.
 
 Em **Dashboard → Juros**, os juros previstos dos acordos aparecem pelo vencimento e os juros realizados pela data da baixa.
 
 ## Arquitetura
+
+O aplicativo usa CPython, PySide6 para a interface e openpyxl para persistir a base XLSX. As regras financeiras operam em centavos inteiros.
 
 ```mermaid
 flowchart LR
@@ -104,6 +129,7 @@ flowchart LR
 | --- | --- |
 | `iniciar.py` | Entrada da aplicação desktop. |
 | `controle_financeiro/` | Interface PySide6, cálculos em centavos inteiros, importação e persistência com openpyxl. |
+| `GLOSSARY.md`, `docs/adr/` | Vocabulário do domínio e decisões de arquitetura. |
 | `testes/` | Testes de fluxo, cartões, dashboard, revisão e armazenamento. |
 | `Skills_Controle_Financeiro_V1/` | Requisitos, planejamento e skills específicas do projeto. |
 | `Sr-Cifrao-Starter/` | Estudos do personagem e protótipos de modelagem, com instruções próprias. |
@@ -136,6 +162,10 @@ Para renovar os prints com dados fictícios:
 
 Para contribuir, abra uma [issue](https://github.com/PedroGiffoni/ControleFinanceiroPessoal/issues) com passos de reprodução e use dados fictícios nos exemplos.
 
+## Integrações opcionais
+
+O controle financeiro funciona sem credenciais. Configure as chaves abaixo apenas para usar Gemini ou Telegram.
+
 ### Assistente com Gemini
 
 Crie uma chave no [Google AI Studio](https://aistudio.google.com/apikey) e preencha `GEMINI_API_KEY=` no arquivo `.env`. Coloque o arquivo ao lado de `iniciar.py` ao executar do projeto ou ao lado do executável ao usar uma versão empacotada. O Assistente e o AnotaBot usam a chave automaticamente. Guarde o `.env` localmente.
@@ -153,8 +183,6 @@ O AnotaBot usa essa mesma configuração para interpretar consultas do Telegram.
 O Paru, na aba **Assistente**, e o AnotaBot podem interpretar pedidos como “Registre R$ 45 de mercado”, “Recebi R$ 200 de reembolso”, “Altere o valor previsto de Aluguel para R$ 1.500” e “Dê baixa em Aluguel hoje”. Confira o resumo antes de confirmar. Se houver lançamentos com a mesma descrição, informe o vencimento original. Para compras parceladas pelo Telegram, use `/compra`. Edite compras e registre baixas de faturas nos formulários do Windows.
 
 Na aba **Assistente**, use **Gravar áudio** e depois **Encerrar gravação**. A gravação é enviada ao Gemini para transcrição. Confira ou edite o texto antes de enviar. A leitura da resposta usa a síntese de voz do Windows. O fluxo funciona por turnos.
-
-O Paru em 2D é a direção visual aprovada. O protótipo 3D foi reprovado na revisão e ficou fora da implementação.
 
 ### Registrar gastos pelo AnotaBot no Telegram
 

@@ -130,6 +130,17 @@ def _salvar_lancamento(base: Base, lancamento: Lancamento) -> Lancamento:
     return lancamento
 
 
+def pode_excluir_lancamento(base: Base, item: Lancamento) -> bool:
+    return (
+        not item.recorrencia_id
+        and not item.renegociado_centavos
+        and not item.origem.startswith(("acordo:", "estorno:"))
+        and any(registro == item for registro in base.lancamentos)
+        and not any(registro.origem == f"estorno:{item.id}" for registro in base.lancamentos)
+        and not any(vinculo.parcela_id == item.id for vinculo in base.vinculos_acordo)
+    )
+
+
 def editar_lancamento(base: Base, id: str, **mudancas) -> Lancamento:
     editaveis = {
         "tipo", "descricao", "data", "previsto_centavos", "categoria", "essencial", "tags",

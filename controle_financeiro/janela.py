@@ -12,7 +12,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from PySide6.QtCore import QLocale, QSettings, QSignalBlocker, QTimer, Qt
-from PySide6.QtGui import QCloseEvent, QColor, QFont, QKeySequence, QPalette, QShortcut
+from PySide6.QtGui import QAction, QCloseEvent, QColor, QFont, QKeySequence, QPalette, QShortcut
 from PySide6.QtTextToSpeech import QTextToSpeech
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -30,7 +30,6 @@ from PySide6.QtWidgets import (
     QMenu,
     QMessageBox,
     QPlainTextEdit,
-    QSplitter,
     QGridLayout,
     QPushButton,
     QTabWidget,
@@ -41,6 +40,9 @@ from PySide6.QtWidgets import (
 )
 
 from . import fluxo
+from .acordos import origens_historicas
+from .divisoria import DivisoriaRecolhivel
+from .grade_lancamentos import GradeLancamentos
 from .dados import Abertura, Base, Lancamento, MovimentoInvestimento, Pendencia, Repositorio, caminho_padrao
 from .formularios import Formulario, seletor_categoria, valor_editavel
 from .valores import centavos
@@ -147,8 +149,9 @@ def dados_da_pendencia(texto: str) -> str:
     return "\n".join(linhas)
 
 
-def tabela(headers: tuple[str, ...], colunas_elasticas: tuple[int, ...]) -> QTableWidget:
-    grade = QTableWidget(0, len(headers))
+def tabela(headers: tuple[str, ...], colunas_elasticas: tuple[int, ...],
+           tipo_grade: type[QTableWidget] = QTableWidget) -> QTableWidget:
+    grade = tipo_grade(0, len(headers))
     grade.setHorizontalHeaderLabels(headers)
     grade.verticalHeader().hide()
     grade.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
@@ -210,21 +213,17 @@ class Janela(QMainWindow):
         titulo = QLabel("Conta Certa")
         titulo.setObjectName("titulo")
         topo.addWidget(titulo, 1)
-        self.botao_filtros = QPushButton()
-        self.botao_filtros.setCheckable(True)
-        topo.addWidget(self.botao_filtros)
         self.botao_tema = QPushButton()
         self.botao_tema.clicked.connect(self._alternar_tema)
         topo.addWidget(self.botao_tema)
         layout.addLayout(topo)
 
-        corpo = QHBoxLayout()
-        corpo.setSpacing(16)
         lateral = QWidget()
         self.filtros_laterais = lateral
         lateral.setObjectName("filtrosLaterais")
         lateral.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
-        lateral.setFixedWidth(172)
+        lateral.setMinimumWidth(172)
+        lateral.setMaximumWidth(280)
         filtros = QVBoxLayout(lateral)
         filtros.setContentsMargins(12, 14, 12, 14)
         filtros.setSpacing(6)
@@ -253,18 +252,16 @@ class Janela(QMainWindow):
             filtros.addWidget(label)
             filtros.addWidget(seletor)
         filtros.addStretch()
-        corpo.addWidget(lateral)
-        filtros_abertos = self.preferencias.value("aparencia/filtros_abertos", True, bool)
-        self.botao_filtros.setChecked(filtros_abertos)
-        self._exibir_filtros_laterais(filtros_abertos)
-        self.botao_filtros.toggled.connect(self._exibir_filtros_laterais)
 
         self.abas = QTabWidget()
         self.abas.setDocumentMode(True)
         self.grade = tabela(
-            ("Data", "Tipo", "Descrição", "Previsto", "Realizado", "Situação", "Categoria", "Pagamento", "Origem"),
+            ("Data", "Tipo", "Descrição", "Previsto", "Realizado", "Situação", "Categoria", "Pagamento"),
             (2,),
+            GradeLancamentos,
         )
+        self.grade.pode_excluir = self._pode_excluir_linha
+        self.grade.excluirSolicitado.connect(self._excluir_linha)
         self.grade.setAccessibleName("Lançamentos do mês")
         self.sem_lancamentos = QWidget()
         estado_vazio = QVBoxLayout(self.sem_lancamentos)
@@ -301,67 +298,66 @@ class Janela(QMainWindow):
         self.valores_resumo = []
         self.rotulos_resumo = []
         self.saldo_anterior = 0
-        titulos = ("Saldo atual", "Total a receber", "Total a pagar",
+        titulos = ("Saldo do mês anterior", "Saldo atual",
                    "Receitas previstas", "Despesas previstas", "Saldo previsto",
-                   "Saldo anterior", "Receitas realizadas", "Despesas realizadas", "Saldo realizado")
+                   "Receitas realizadas", "Despesas realizadas", "Saldo realizado")
         for indice, titulo in enumerate(titulos):
             grupo = QVBoxLayout()
             grupo.setSpacing(4)
             rotulo = QLabel(titulo)
             rotulo.setObjectName("rotuloIndicador")
             valor = QLabel("—")
-            valor.setObjectName("saldoDestaque" if indice == 0 else "valorIndicador")
+            valor.setObjectName("saldoDestaque" if indice < 2 else "valorIndicador")
             valor.setAccessibleName(titulo)
             grupo.addWidget(rotulo)
             grupo.addWidget(valor)
-            if indice < 6:
-                faixa.addLayout(grupo, indice // 3, (indice % 3) * 4, 1, 4)
+            if indice < 2:
+                faixa.addLayout(grupo, 0, indice * 3, 1, 3)
             else:
-                faixa.addLayout(grupo, 2, (indice - 6) * 3, 1, 3)
+                linha, coluna = divmod(indice - 2, 3)
+                faixa.addLayout(grupo, linha + 1, coluna * 2, 1, 2)
             self.valores_resumo.append(valor)
             self.rotulos_resumo.append(rotulo)
-        for coluna in range(12):
+        for coluna in range(6):
             faixa.setColumnStretch(coluna, 1)
         layout_lancamentos.addWidget(indicadores)
         layout_lancamentos.addWidget(self.resumo)
-        acoes = QGridLayout()
+        acoes = QHBoxLayout()
         novo = QPushButton("Novo lançamento")
         novo.setObjectName("principal")
         novo.clicked.connect(lambda: self._formulario_lancamento())
-        acoes.addWidget(novo, 0, 0)
-        self.editar = QPushButton("Editar")
-        self.editar.clicked.connect(lambda: self._formulario_lancamento(self._lancamento_selecionado()))
-        acoes.addWidget(self.editar, 0, 1)
-        self.mudar_forma = QPushButton("Forma de pagamento")
-        self.mudar_forma.clicked.connect(self._mudar_forma_pagamento)
-        acoes.addWidget(self.mudar_forma, 0, 2)
-        self.baixar = QPushButton("Registrar baixa")
-        self.baixar.clicked.connect(lambda: self._formulario_baixa())
-        acoes.addWidget(self.baixar, 1, 0)
+        acoes.addWidget(novo)
+        self.editar = QAction("Editar", self)
+        self.editar.triggered.connect(self._editar_selecionado)
+        self.mudar_forma = QAction("Forma de pagamento", self)
+        self.mudar_forma.triggered.connect(self._mudar_forma_pagamento)
+        self.baixar = QAction("Dar baixa", self)
+        self.baixar.triggered.connect(lambda: self._formulario_baixa())
         recorrencias = QPushButton("Recorrências")
         menu_recorrencia = QMenu(recorrencias)
         menu_recorrencia.addAction("Cadastrar cobrança ou receita recorrente", self._nova_recorrencia)
-        self.acao_alterar_recorrencia = menu_recorrencia.addAction("Ajustar ocorrência selecionada", self._alterar_recorrencia)
-        self.acao_encerrar_recorrencia = menu_recorrencia.addAction("Encerrar a partir deste mês", self._cancelar_recorrencia)
+        self.acao_alterar_recorrencia = QAction("Ajustar ocorrência selecionada", self)
+        self.acao_alterar_recorrencia.triggered.connect(self._alterar_recorrencia)
+        self.acao_encerrar_recorrencia = QAction("Encerrar a partir deste mês", self)
+        self.acao_encerrar_recorrencia.triggered.connect(self._cancelar_recorrencia)
         recorrencias.setMenu(menu_recorrencia)
-        acoes.addWidget(recorrencias, 1, 1)
-        self.estornar = QPushButton("Estornar despesa")
-        self.estornar.clicked.connect(lambda: self._formulario_baixa(estorno=True))
-        acoes.addWidget(self.estornar, 1, 2)
-        self.cancelar_baixa = QPushButton("Cancelar baixa")
-        self.cancelar_baixa.clicked.connect(self._cancelar_baixa_selecionada)
-        acoes.addWidget(self.cancelar_baixa, 2, 2)
+        acoes.addWidget(recorrencias)
+        self.estornar = QAction("Estornar despesa", self)
+        self.estornar.triggered.connect(lambda: self._formulario_baixa(estorno=True))
+        self.cancelar_baixa = QAction("Cancelar baixa", self)
+        self.cancelar_baixa.triggered.connect(self._cancelar_baixa_selecionada)
         faturas = QPushButton("Faturas e pagamentos")
         faturas.clicked.connect(self._abrir_faturas)
-        acoes.addWidget(faturas, 2, 0, 1, 2)
+        acoes.addWidget(faturas)
         renegociar = QPushButton("Renegociar dívida")
         renegociar.clicked.connect(lambda: abrir_acordo(self))
-        acoes.addWidget(renegociar, 3, 0, 1, 2)
-        self.ver_acordo = QPushButton("Ver acordo")
-        self.ver_acordo.clicked.connect(lambda: mostrar_acordos(self, self._lancamento_selecionado()))
-        acoes.addWidget(self.ver_acordo, 3, 2)
-        divisao = QSplitter(Qt.Orientation.Horizontal)
-        divisao.setChildrenCollapsible(False)
+        acoes.addWidget(renegociar)
+        acoes.addStretch()
+        self.ver_acordo = QAction("Ver acordo", self)
+        self.ver_acordo.triggered.connect(lambda: mostrar_acordos(self, self._lancamento_selecionado()))
+        self.divisao_graficos = DivisoriaRecolhivel(
+            self.preferencias, "aparencia/graficos_abertos", "gráficos", 325
+        )
         painel_graficos, graficos = _painel_relatorio()
         self.titulo_grafico_inicio = QLabel()
         graficos.addWidget(self.titulo_grafico_inicio)
@@ -381,12 +377,8 @@ class Janela(QMainWindow):
         detalhes.addWidget(self.grade, 1)
         detalhes.addWidget(self.sem_lancamentos, 1)
         detalhes.addLayout(edicao)
-        divisao.addWidget(painel_graficos)
-        divisao.addWidget(painel_detalhes)
-        divisao.setStretchFactor(0, 1)
-        divisao.setStretchFactor(1, 3)
-        divisao.setSizes([325, 740])
-        layout_lancamentos.addWidget(divisao, 1)
+        self.divisao_graficos.montar(painel_graficos, painel_detalhes, 740)
+        layout_lancamentos.addWidget(self.divisao_graficos, 1)
         self.abas.addTab(lancamentos, "Lançamentos")
 
         self.grade_pendencias = tabela(("Origem", "Data original", "Descrição", "Motivo", "Situação"), (2, 3))
@@ -528,8 +520,11 @@ class Janela(QMainWindow):
         self.indice_investimentos = self.abas.addTab(investimentos, "Investimentos")
         self.planejamento = PainelPlanejamento(self._gravar_base, self)
         self.indice_planejamento = self.abas.addTab(self.planejamento, "Planejamento")
-        corpo.addWidget(self.abas, 1)
-        layout.addLayout(corpo, 1)
+        self.divisao_filtros = DivisoriaRecolhivel(
+            self.preferencias, "aparencia/filtros_abertos", "filtros", 172
+        )
+        self.divisao_filtros.montar(lateral, self.abas, 1065)
+        layout.addWidget(self.divisao_filtros, 1)
 
         rodape = QHBoxLayout()
         self.status = QLabel()
@@ -570,7 +565,9 @@ class Janela(QMainWindow):
         self.abas.currentChanged.connect(self._atualizar_aba)
         self.abas.currentChanged.connect(self._animar_aba)
         self.grade.currentCellChanged.connect(self._selecionar_lancamento)
-        self.grade.cellDoubleClicked.connect(lambda *_: self._editar_selecionado())
+        self.grade.cellDoubleClicked.connect(self._editar_lancamento_clicado)
+        self.grade.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+        self.grade.customContextMenuRequested.connect(self._menu_lancamento)
         self.grade_pendencias.currentCellChanged.connect(self._selecionar_pendencia)
         self.grade_pendencias.cellDoubleClicked.connect(lambda *_: self._revisar_pendencia())
         self.periodo_pendencias.currentIndexChanged.connect(self._alterar_filtro_pendencias)
@@ -599,6 +596,7 @@ class Janela(QMainWindow):
             self.ano.setCurrentIndex(indice if indice >= 0 else self.ano.findData(ano_atual))
 
     def _atualizar_listas(self, *_: object) -> None:
+        self.grade.fechar_lixeira()
         ano = self.ano.currentData()
         mes = self.mes.currentIndex() + 1
         if self.abas.currentIndex() == self.indice_planejamento:
@@ -628,7 +626,6 @@ class Janela(QMainWindow):
             and (not dia or data_exibida(item) == date(ano, mes, dia))
             and self._corresponde_situacao(item, situacao)
         ], key=lambda item: (data_exibida(item), item.aba, item.linha or 0, item.id))
-        hoje = date.today()
         inicio_previsao = date(ano, mes, dia) if dia else inicio
         fim_previsao = inicio_previsao if dia else fim
         registros_historicos = [
@@ -650,21 +647,18 @@ class Janela(QMainWindow):
             item for item in registros
             if not item.cancelado and inicio_previsao <= item.data_baixa <= fim_previsao
         ]) if baixas else totais_periodo
-        a_receber, a_pagar = fluxo.pendencias_gerais(self.base, hoje)
         periodo_previsao = data_br(inicio_previsao) if dia else f"{MESES[mes - 1]}/{ano}"
         titulos_periodo = ("Receitas previstas", "Despesas previstas", "Saldo previsto",
                            "Receitas realizadas", "Despesas realizadas", "Saldo realizado")
-        rotulos_periodo = self.rotulos_resumo[3:6] + self.rotulos_resumo[7:]
+        rotulos_periodo = self.rotulos_resumo[2:]
         for rotulo, titulo in zip(rotulos_periodo, titulos_periodo, strict=True):
             rotulo.setText(f"{titulo} · {periodo_previsao}")
-        self.rotulos_resumo[6].setText(f"Saldo anterior · {fim_anterior:%m/%Y}")
+        self.rotulos_resumo[0].setText(f"Saldo do mês anterior · {fim_anterior:%m/%Y}")
         self._colorir_saldo_anterior()
-        self.valores_resumo[1].setToolTip("Em aberto em toda a base. Recorrências até o fim do mês atual.")
-        self.valores_resumo[0].setToolTip("Todas as receitas realizadas menos todas as despesas realizadas na base.")
-        self.valores_resumo[2].setToolTip("Em aberto em toda a base. Recorrências até o fim do mês atual.")
-        self.valores_resumo[5].setToolTip("Receitas previstas menos despesas previstas no período.")
-        self.valores_resumo[6].setToolTip("Receitas realizadas menos despesas realizadas acumuladas até o fim do mês anterior.")
-        self.valores_resumo[9].setToolTip("Saldo anterior mais receitas realizadas menos despesas realizadas no período.")
+        self.valores_resumo[0].setToolTip("Receitas realizadas menos despesas realizadas acumuladas até o fim do mês anterior.")
+        self.valores_resumo[1].setToolTip("Todas as receitas realizadas menos todas as despesas realizadas na base.")
+        self.valores_resumo[4].setToolTip("Receitas previstas menos despesas previstas no período.")
+        self.valores_resumo[7].setToolTip("Saldo anterior mais receitas realizadas menos despesas realizadas no período.")
         criterio = "pela data da baixa" if baixas else "por vencimento"
         self.titulo_grafico_inicio.setText(f"Entradas e saídas realizadas · {criterio}")
         self.titulo_liquido_inicio.setText(f"Movimento líquido · {criterio}")
@@ -684,10 +678,10 @@ class Janela(QMainWindow):
                 avisos.append(f"{sem_data} baixas históricas sem data efetiva estão fora desta visão.")
         valores_anteriores = tuple(indicador.text() for indicador in self.valores_resumo)
         for indicador, valor in zip(self.valores_resumo, (
-            historico.entradas_realizadas - historico.saidas_realizadas, a_receber, a_pagar,
+            self.saldo_anterior,
+            historico.entradas_realizadas - historico.saidas_realizadas,
             totais_periodo.entradas_previstas, totais_periodo.saidas_previstas,
             totais_periodo.entradas_previstas - totais_periodo.saidas_previstas,
-            self.saldo_anterior,
             realizados.entradas_realizadas, realizados.saidas_realizadas,
             self.saldo_anterior + realizados.entradas_realizadas - realizados.saidas_realizadas,
         ), strict=True):
@@ -703,12 +697,11 @@ class Janela(QMainWindow):
             self.grade.setRowCount(len(self.visiveis))
             self.grade.setCurrentCell(-1, -1)
             for linha, item in enumerate(self.visiveis):
-                origem = f"{item.aba} · linha {item.linha}" if item.aba and item.linha else item.aba
                 situacao_item, _ = situacao_visual(item, date.today())
                 preencher_linha(self.grade, linha, (
                     data_br(data_exibida(item)), item.tipo, self.rascunhos.get(item.id, item.descricao),
                     moeda(item.previsto_centavos), moeda(item.realizado_centavos), situacao_item, item.categoria,
-                    nomes_cartoes.get(item.cartao_id, item.forma or "—"), origem,
+                    nomes_cartoes.get(item.cartao_id, item.forma or "—"),
                 ))
                 if item.data_compra is not None:
                     self.grade.item(linha, 0).setToolTip(
@@ -970,12 +963,8 @@ class Janela(QMainWindow):
             self.historico_consulta.appendPlainText(aviso or f"Consulta interpretada · {interpretada}")
         self._mostrar_consulta(interpretada or original, atual, original=original)
 
-    def _exibir_filtros_laterais(self, abertos: bool) -> None:
-        self.filtros_laterais.setVisible(abertos)
-        self.botao_filtros.setText("Recolher filtros" if abertos else "Mostrar filtros")
-        self.preferencias.setValue("aparencia/filtros_abertos", abertos)
-
     def _atualizar_aba(self, indice: int) -> None:
+        self.grade.fechar_lixeira()
         if self.abas.widget(indice) is not self.aba_paru:
             if self.gravacao_paru.fonte is not None:
                 self.gravacao_paru.cancelar()
@@ -1102,7 +1091,7 @@ class Janela(QMainWindow):
                                 and (item.previsto_liquido_centavos or 0) > (item.realizado_centavos or 0))
         self.ver_acordo.setEnabled(bool(item and (item.renegociado_centavos or item.origem.startswith("acordo:"))))
         self.baixar.setEnabled(bool(direto and item.data_baixa is None) or fatura_em_aberto)
-        self.baixar.setText("Dar baixa na fatura" if fatura_em_aberto else "Registrar baixa")
+        self.baixar.setText("Dar baixa na fatura" if fatura_em_aberto else "Dar baixa")
         self.estornar.setEnabled(bool(direto and item.tipo == "Despesa" and item.data_baixa and (item.realizado_centavos or 0) > 0))
         self.cancelar_baixa.setEnabled(bool(
             pertence_base and item.realizado_centavos is not None and not item.cancelado
@@ -1141,6 +1130,59 @@ class Janela(QMainWindow):
     def _lancamento_selecionado(self) -> Lancamento | None:
         linha = self.grade.currentRow()
         return self.visiveis[linha] if 0 <= linha < len(self.visiveis) else None
+
+    def _menu_lancamento(self, posicao) -> None:
+        celula = self.grade.indexAt(posicao)
+        if not celula.isValid():
+            return
+        self.grade.setCurrentCell(celula.row(), celula.column())
+        item = self._lancamento_selecionado()
+        if item is None:
+            return
+
+        menu = QMenu(self.grade)
+        for acao in (self.editar, self.mudar_forma, self.baixar, self.cancelar_baixa,
+                     self.estornar, self.ver_acordo, self.acao_alterar_recorrencia,
+                     self.acao_encerrar_recorrencia):
+            if acao.isEnabled():
+                menu.addAction(acao)
+
+        cartao = item.forma == "Cartão" and bool(item.cartao_id)
+        if cartao:
+            menu.addAction("Ver fatura e pagamentos", lambda: self._abrir_faturas(item=item))
+        hoje = date.today()
+        if ((cartao and self.baixar.isEnabled() and item.data <= hoje and not item.cancelado)
+                or any(origem.id == item.id for origem, _ in origens_historicas(self.base, hoje))):
+            menu.addAction("Renegociar dívida", lambda: abrir_acordo(self))
+        if fluxo.pode_excluir_lancamento(self.base, item):
+            if not menu.isEmpty():
+                menu.addSeparator()
+            menu.addAction("Excluir lançamento", lambda: self._excluir_lancamento(item))
+        if not menu.isEmpty():
+            menu.exec(self.grade.viewport().mapToGlobal(posicao))
+        menu.deleteLater()
+
+    def _pode_excluir_linha(self, linha: int) -> bool:
+        return 0 <= linha < len(self.visiveis) and fluxo.pode_excluir_lancamento(self.base, self.visiveis[linha])
+
+    def _excluir_linha(self, linha: int) -> None:
+        if self._pode_excluir_linha(linha):
+            self._excluir_lancamento(self.visiveis[linha])
+
+    def _excluir_lancamento(self, item: Lancamento) -> None:
+        aviso = f'Excluir o lançamento “{item.descricao}”?'
+        if item.realizado_centavos is not None:
+            aviso += "\n\nA baixa deste lançamento também será removida dos saldos."
+        if QMessageBox.question(self, "Excluir lançamento", aviso,
+                                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                QMessageBox.StandardButton.No) != QMessageBox.StandardButton.Yes:
+            return
+        if not fluxo.pode_excluir_lancamento(self.base, item):
+            return
+        base = replace(self.base, lancamentos=[registro for registro in self.base.lancamentos if registro.id != item.id])
+        if self._gravar_base(base):
+            self.rascunhos.pop(item.id, None)
+            self._mostrar_status("Lançamento excluído · XLSX salvo")
 
     def _mudar_forma_pagamento(self):
         item = self._lancamento_selecionado()
@@ -1186,6 +1228,10 @@ class Janela(QMainWindow):
     def _editar_selecionado(self):
         if self.editar.isEnabled():
             self._formulario_lancamento(self._lancamento_selecionado())
+
+    def _editar_lancamento_clicado(self, linha: int, coluna: int) -> None:
+        self.grade.setCurrentCell(linha, coluna)
+        self._editar_selecionado()
 
     def _data_sugerida(self) -> date:
         ano, mes = self.ano.currentData(), self.mes.currentIndex() + 1
@@ -1859,7 +1905,7 @@ class Janela(QMainWindow):
     def _colorir_saldo_anterior(self) -> None:
         cores = TEMAS[self.tema]
         tom = "receita" if self.saldo_anterior > 0 else "despesa" if self.saldo_anterior < 0 else "texto"
-        self.valores_resumo[6].setStyleSheet(f"color: {cores[tom]};")
+        self.valores_resumo[0].setStyleSheet(f"color: {cores[tom]};")
 
     def _aplicar_tema(self, tema: str) -> None:
         self.tema = tema

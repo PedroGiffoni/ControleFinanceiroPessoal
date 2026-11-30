@@ -3,12 +3,13 @@
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from PySide6.QtCore import QSettings
 from PySide6.QtGui import QFont, QFontDatabase
 from PySide6.QtWidgets import QApplication
 
-from controle_financeiro.dados import Abertura, Base, Lancamento, Repositorio
+from controle_financeiro.dados import Abertura, Base, Lancamento, LimiteCategoria, Repositorio
 from controle_financeiro.janela import Janela
 
 
@@ -38,17 +39,37 @@ def main():
             ))
     destino = Path(__file__).resolve().parent / "docs" / "prints"
     destino.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory() as temp:
+    mes_demo = date(2026, 11, 1)
+    limites = [
+        LimiteCategoria("mercado", mes_demo, "Supermercado", 135000),
+        LimiteCategoria("moradia", mes_demo, "Moradia", 170000),
+        LimiteCategoria("contas", mes_demo, "Contas da casa", 45000),
+        LimiteCategoria("mobilidade", mes_demo, "Mobilidade", 32000),
+    ]
+    base = Base(dados, abertura=Abertura(date(2026, 1, 1), 163775), limites=limites)
+    with TemporaryDirectory() as temp, patch("controle_financeiro.painel_telegram.ler_env", return_value={}):
         pasta = Path(temp)
         preferencias = QSettings(str(pasta / "demo.ini"), QSettings.Format.IniFormat)
-        janela = Janela(Repositorio(pasta / "demo.xlsx"), Base(dados, abertura=Abertura(date(2026, 1, 1), 163775)), preferencias)
+        janela = Janela(Repositorio(pasta / "demo.xlsx"), base, preferencias)
         janela.resize(1480, 940)
         janela._definir_movimento(True)
         janela._aplicar_tema("escuro")
         janela.ano.setCurrentIndex(janela.ano.findData(2026))
         janela.mes.setCurrentIndex(10)
         janela.show()
-        for aba, nome in ((0, "lancamentos"), (3, "dashboard")):
+        for aba, nome, tema in (
+            (0, "lancamentos", "escuro"),
+            (0, "lancamentos-grade", "claro"),
+            (3, "dashboard", "escuro"),
+            (janela.indice_planejamento, "planejamento", "claro"),
+            (4, "assistente", "escuro"),
+        ):
+            janela._aplicar_tema(tema)
+            if nome == "lancamentos-grade":
+                janela.divisao_graficos.alternar()
+                janela.divisao_filtros.alternar()
+            elif nome == "dashboard":
+                janela.divisao_filtros.alternar()
             janela.abas.setCurrentIndex(aba)
             app.processEvents()
             if not janela.grab().save(str(destino / f"{nome}.png")):
