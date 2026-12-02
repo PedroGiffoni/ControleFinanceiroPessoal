@@ -10,7 +10,7 @@ O Conta Certa é um aplicativo de desktop para organizar o orçamento pessoal, a
 
 A versão web tem uma interface responsiva para acompanhar lançamentos e cartões pelo celular. Ela usa as mesmas regras de cálculo e o mesmo formato de base XLSX. Consulte o [guia da versão web](docs/guia-web.md) para executar localmente ou publicar a interface na Vercel e a API no Render.
 
-[Branch mobile](https://github.com/PedroGiffoni/ControleFinanceiroPessoal/tree/codex/versao-mobile) · [Publicação web](docs/guia-web.md) · [Instalação no Windows](GUIA-WINDOWS.md) · [Problemas e sugestões](https://github.com/PedroGiffoni/ControleFinanceiroPessoal/issues)
+[Abrir Conta Certa no celular](https://conta-certa-mobile.vercel.app/login) · [Branch mobile](https://github.com/PedroGiffoni/ControleFinanceiroPessoal/tree/codex/versao-mobile) · [Publicação web](docs/guia-web.md) · [Instalação no Windows](GUIA-WINDOWS.md) · [Problemas e sugestões](https://github.com/PedroGiffoni/ControleFinanceiroPessoal/issues)
 
 ## Sumário
 
