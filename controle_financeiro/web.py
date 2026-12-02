@@ -10,7 +10,7 @@ from io import BytesIO
 from pathlib import Path
 from secrets import compare_digest, token_urlsafe
 from threading import Lock
-from time import monotonic
+from time import monotonic, time
 from zoneinfo import ZoneInfo
 
 from flask import Flask, jsonify, request, send_file
@@ -115,6 +115,9 @@ def criar_app(caminho=None, chave=None):
     duracao = 8 * 60 * 60
     sessoes = {}
     trava_sessoes = Lock()
+    senha_teste = os.environ.get("CONTA_CERTA_SENHA_TESTE", "")
+    teste_ate = int(os.environ.get("CONTA_CERTA_TESTE_ATE", "0"))
+    tentativas_teste = []
 
     @app.before_request
     def autenticar():
@@ -142,18 +145,27 @@ def criar_app(caminho=None, chave=None):
             return jsonify(erro="Informe o usuário e a senha."), 400
         nome_valido = compare_digest(nome.encode(), usuario.encode())
         senha_valida = compare_digest(senha.encode(), chave.encode())
+        validade = duracao
+        agora = monotonic()
+        restante = int(teste_ate - time())
+        if nome_valido and not senha_valida and usuario == "admin" and senha_teste and restante > 0:
+            with trava_sessoes:
+                tentativas_teste[:] = [instante for instante in tentativas_teste if agora - instante < 60]
+                if len(tentativas_teste) < 10:
+                    senha_valida = compare_digest(senha.encode(), senha_teste.encode())
+                    tentativas_teste.append(agora)
+                    validade = min(restante, duracao)
         if not (nome_valido and senha_valida):
             return jsonify(erro="Usuário ou senha inválidos."), 401
         token = token_urlsafe(32)
-        agora = monotonic()
         with trava_sessoes:
             for anterior in tuple(sessoes):
                 if sessoes[anterior] <= agora:
                     del sessoes[anterior]
             sessoes.pop(request.cookies.get(cookie, ""), None)
-            sessoes[token] = agora + duracao
+            sessoes[token] = agora + validade
         resposta = jsonify(ok=True)
-        resposta.set_cookie(cookie, token, max_age=duracao, httponly=True, secure=seguro or request.is_secure,
+        resposta.set_cookie(cookie, token, max_age=validade, httponly=True, secure=seguro or request.is_secure,
                             samesite="Strict")
         return resposta
 

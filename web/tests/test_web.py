@@ -1,7 +1,9 @@
 import unittest
+from os import environ
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
+from unittest.mock import patch
 
 from controle_financeiro.dados import Repositorio
 from controle_financeiro.web import criar_app
@@ -28,6 +30,22 @@ class WebTest(unittest.TestCase):
         self.assertEqual(resposta.status_code, 200)
         self.assertIn("no-store", resposta.headers["Cache-Control"])
         return resposta.json
+
+    def test_senha_de_teste_expira_com_a_sessao(self):
+        with patch.dict(environ, {"CONTA_CERTA_SENHA_TESTE": "123456", "CONTA_CERTA_TESTE_ATE": "1060"}):
+            self.client = criar_app(self.caminho, self.chave).test_client()
+        with patch("controle_financeiro.web.time", return_value=1000), patch(
+            "controle_financeiro.web.monotonic", return_value=500,
+        ):
+            resposta = self.login("123456")
+            self.assertEqual(resposta.status_code, 200)
+            self.assertIn("Max-Age=60", resposta.headers["Set-Cookie"])
+        with patch("controle_financeiro.web.time", return_value=1060), patch(
+            "controle_financeiro.web.monotonic", return_value=560,
+        ):
+            self.assertEqual(self.client.get("/api/mes").status_code, 401)
+            self.assertEqual(self.login("123456").status_code, 401)
+            self.assertEqual(self.login().status_code, 200)
 
     def test_acesso_e_lancamento_com_baixa(self):
         for path in ("/", "/login", "/conta"):
