@@ -38,7 +38,13 @@ A versão web tem uma interface responsiva para acompanhar lançamentos e cartõ
 
 ## Telas
 
-As capturas abaixo foram feitas na aplicação com uma base fictícia.
+### Login no celular
+
+<img src="docs/prints/login-mobile.png" width="310" alt="Tela de login mobile do Conta Certa, com campos de usuário e senha e botão Entrar">
+
+### Aplicativo de desktop
+
+As capturas do desktop foram feitas com uma base fictícia.
 
 ### Fluxo de caixa
 
