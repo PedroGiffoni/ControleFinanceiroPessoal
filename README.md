@@ -4,13 +4,13 @@
 
 # Conta Certa
 
-![Python 3.14](https://img.shields.io/badge/Python-3.14-3776AB) ![Windows](https://img.shields.io/badge/Plataforma-Windows-2472AD) ![Interface PySide6](https://img.shields.io/badge/Interface-PySide6-2E7D5B) ![Dados XLSX](https://img.shields.io/badge/Dados-XLSX-28724F)
+![Python 3.14](https://img.shields.io/badge/Python-3.14-3776AB) ![API Flask](https://img.shields.io/badge/API-Flask-202A3A) ![Interface desktop PySide6](https://img.shields.io/badge/Desktop-PySide6-2E7D5B) ![Dados XLSX](https://img.shields.io/badge/Dados-XLSX-28724F)
 
 O Conta Certa é um aplicativo de desktop para organizar o orçamento pessoal, acompanhar receitas e despesas e conferir o que já entrou ou saiu do caixa. O fluxo mensal reúne saldo, projeção e lançamentos. O dashboard permite comparar entradas, saídas e categorias. Depois de instalado, o aplicativo funciona offline com uma base XLSX local.
 
 A versão web tem uma interface responsiva para acompanhar lançamentos e cartões pelo celular. Ela usa as mesmas regras de cálculo e o mesmo formato de base XLSX. Consulte o [guia da versão web](docs/guia-web.md) para executar localmente ou publicar a interface na Vercel e a API no Render.
 
-[Repositório](https://github.com/PedroGiffoni/ControleFinanceiroPessoal) · [Guia de instalação no Windows](GUIA-WINDOWS.md) · [Problemas e sugestões](https://github.com/PedroGiffoni/ControleFinanceiroPessoal/issues)
+[Branch mobile](https://github.com/PedroGiffoni/ControleFinanceiroPessoal/tree/codex/versao-mobile) · [Publicação web](docs/guia-web.md) · [Instalação no Windows](GUIA-WINDOWS.md) · [Problemas e sugestões](https://github.com/PedroGiffoni/ControleFinanceiroPessoal/issues)
 
 ## Sumário
 
@@ -27,6 +27,9 @@ A versão web tem uma interface responsiva para acompanhar lançamentos e cartõ
 - [Integrações opcionais](#integrações-opcionais)
 
 ## Novidades desta versão
+
+- **Acesso pelo celular.** A página de login protege a consulta, a gravação e o download da base. A sessão é encerrada no servidor ao sair.
+- **Pagamento por parcela.** Escolha a parcela e digite o valor a abater. A fatura mantém o saldo restante e o histórico identifica a parcela paga.
 
 - **Nova identidade visual.** O monograma aparece no cabeçalho dos temas claro e escuro e no ícone da janela e do executável Windows.
 - **Lançamentos com mais espaço.** As setas nas divisórias recolhem os filtros e os gráficos. Arraste as divisórias para ajustar a largura.
@@ -121,7 +124,43 @@ O executável instalado usa o diretório local do usuário quando o atalho não 
 | Cartões | Cadastro de cartões e compras parceladas, consulta de faturas e baixa pelo valor escolhido em uma parcela ou na fatura inteira. |
 | Backup | Download da base operacional em XLSX. |
 
-A interface usa HTML, CSS e JavaScript, com uma API Flask e persistência em uma instância com disco no Render. A configuração de hospedagem está no repositório e a publicação depende de configurar o endereço da API no projeto Vercel. Planejamento, relatórios avançados e assistente estão disponíveis no desktop. [Execução, testes e publicação](docs/guia-web.md).
+### Executar localmente
+
+Na raiz do repositório, no PowerShell:
+
+```powershell
+python -m pip install -r requirements-web.txt
+$env:CONTA_CERTA_CHAVE = python -c "import secrets; print(secrets.token_urlsafe(32))"
+python -m flask --app 'controle_financeiro.web:criar_app()' run --host 127.0.0.1 --port 8000
+```
+
+Abra [o Conta Certa local](http://127.0.0.1:8000) e entre com o usuário `admin` e a senha guardada na variável `CONTA_CERTA_CHAVE`. A base local web começa vazia. Para usar o histórico do desktop, configure o caminho de uma cópia do XLSX operacional.
+
+| Variável | Uso |
+| --- | --- |
+| `CONTA_CERTA_CHAVE` | Senha do usuário web. O Blueprint gera um segredo aleatório no Render. |
+| `CONTA_CERTA_USUARIO` | Usuário web, com padrão `admin`. |
+| `CONTA_CERTA_BASE` | Caminho da base operacional. No Render, fica dentro do disco persistente. |
+
+### Hospedagem e limites
+
+O navegador carrega HTML, CSS e JavaScript da Vercel. As chamadas `/api` passam pela Vercel até a API Flask no Render, que reaproveita as regras financeiras do desktop e guarda o XLSX em disco persistente. A sessão fica vinculada a um cookie HttpOnly e a instalação atende um usuário com uma base. Os arquivos do desktop e da web são cópias independentes.
+
+| Plataforma | Configuração |
+| --- | --- |
+| Render | Blueprint da branch `codex/versao-mobile`, com API Flask, health check `/healthz` e disco persistente de 1 GB em serviço pago. |
+| Vercel | Projeto com diretório raiz `web`, saída `public` e encaminhamento de `/api` para o endereço real do Render. |
+
+Planejamento, relatórios avançados e Assistente estão disponíveis no desktop. O AnotaBot funciona via Telegram com o desktop aberto. [Guia completo de execução e publicação](docs/guia-web.md).
+
+### Verificar a versão web
+
+```powershell
+python -m unittest discover -s web/tests -v
+node --check web/public/app.js
+```
+
+Os testes usam dados fictícios e cobrem login, bloqueio sem sessão, saída, baixa de lançamento, pagamento parcial, reenvio do mesmo pagamento e download do XLSX.
 
 ## Como usar
 

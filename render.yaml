@@ -2,6 +2,7 @@ services:
   - type: web
     name: conta-certa-api
     runtime: python
+    branch: codex/versao-mobile
     plan: 0.5c-512mb
     buildCommand: pip install -r requirements-web.txt
     startCommand: gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 4 'controle_financeiro.web:criar_app()'
