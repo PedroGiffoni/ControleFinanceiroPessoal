@@ -3,6 +3,7 @@
 import os
 import re
 from calendar import monthrange
+from contextlib import contextmanager
 from dataclasses import asdict, replace
 from datetime import date, datetime
 from io import BytesIO
@@ -89,6 +90,21 @@ def criar_app(caminho=None, chave=None):
         raise RuntimeError("Configure CONTA_CERTA_CHAVE com um segredo aleatório de 32 a 512 caracteres ASCII.")
 
     repositorio = Repositorio(Path(caminho or os.environ.get("CONTA_CERTA_BASE", "dados/conta-certa-web.xlsx")))
+    url_banco = os.environ.get("CONTA_CERTA_DATABASE_URL") if caminho is None else None
+    if caminho is None and os.environ.get("RENDER") == "true" and not url_banco:
+        raise RuntimeError("Configure CONTA_CERTA_DATABASE_URL antes de iniciar o Conta Certa no Render.")
+
+    @contextmanager
+    def abrir_local():
+        with repositorio.bloqueio():
+            yield repositorio
+
+    if url_banco:
+        from .base_postgres import abrir_postgres
+
+        abrir_base = abrir_postgres(url_banco)
+    else:
+        abrir_base = abrir_local
     app = Flask(__name__, static_folder=str(PUBLICO), static_url_path="")
     app.config["MAX_CONTENT_LENGTH"] = 16_384
     trava = Lock()
@@ -184,8 +200,8 @@ def criar_app(caminho=None, chave=None):
         hoje = datetime.now(fuso).date()
         mes = _data({"competência": request.args.get("mes", hoje.strftime("%Y-%m")) + "-01"}, "competência")
         fim = mes.replace(day=monthrange(mes.year, mes.month)[1])
-        with trava, repositorio.bloqueio():
-            base = repositorio.carregar()
+        with trava, abrir_base() as banco:
+            base = banco.carregar()
         compras, _ = compras_e_parcelas(base, fim)
         return jsonify(
             mes=mes.strftime("%Y-%m"), hoje=hoje.isoformat(),
@@ -214,8 +230,8 @@ def criar_app(caminho=None, chave=None):
         identificador = f"web-{operacao}-{identificador}"
         colecao = colecoes.get(operacao)
 
-        with trava, repositorio.bloqueio():
-            base = repositorio.carregar()
+        with trava, abrir_base() as banco:
+            base = banco.carregar()
             if colecao and any(item.id == identificador for item in getattr(base, colecao)):
                 return jsonify(salvo=True)
             if operacao == "lancamentos":
@@ -256,15 +272,15 @@ def criar_app(caminho=None, chave=None):
             if operacao in {"lancamentos", "cartoes", "pagamentos"}:
                 registros = getattr(base, colecao)
                 registros[-1] = replace(registros[-1], id=identificador)
-            repositorio.salvar(base)
+            banco.salvar(base)
         return jsonify(salvo=True), 201
 
     @app.get("/api/backup")
     def baixar_base():
-        with trava, repositorio.bloqueio():
-            if not repositorio.caminho.is_file():
+        with trava, abrir_base() as banco:
+            if not banco.caminho.is_file():
                 return jsonify(erro="Ainda não há uma base gravada."), 404
-            arquivo = BytesIO(repositorio.caminho.read_bytes())
+            arquivo = BytesIO(banco.caminho.read_bytes())
         return send_file(
             arquivo, as_attachment=True, download_name="Conta Certa.xlsx",
             mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",

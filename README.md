@@ -146,15 +146,17 @@ Abra [o Conta Certa local](http://127.0.0.1:8000) e entre com o usuário `admin`
 | --- | --- |
 | `CONTA_CERTA_CHAVE` | Senha do usuário web. O Blueprint gera um segredo aleatório no Render. |
 | `CONTA_CERTA_USUARIO` | Usuário web, com padrão `admin`. |
-| `CONTA_CERTA_BASE` | Caminho da base operacional. No Render, fica dentro do disco persistente. |
+| `CONTA_CERTA_BASE` | Caminho da base operacional para a execução local. |
+| `CONTA_CERTA_DATABASE_URL` | Conexão privada com o Postgres. Configure apenas na API. |
 
 ### Hospedagem e limites
 
-O navegador carrega HTML, CSS e JavaScript da Vercel. As chamadas `/api` passam pela Vercel até a API Flask no Render, que reaproveita as regras financeiras do desktop e guarda o XLSX em disco persistente. A sessão fica vinculada a um cookie HttpOnly e a instalação atende um usuário com uma base. Os arquivos do desktop e da web são cópias independentes.
+O navegador carrega HTML, CSS e JavaScript da Vercel. As chamadas `/api` passam pela Vercel até a API Flask no Render, que reaproveita as regras financeiras do desktop e persiste o XLSX no Postgres do Supabase. A sessão fica vinculada a um cookie HttpOnly e a instalação atende um usuário com uma base. Os arquivos do desktop e da web são cópias independentes.
 
 | Plataforma | Configuração |
 | --- | --- |
-| Render | Blueprint da branch `codex/versao-mobile`, com API Flask, health check `/healthz` e disco persistente de 1 GB em serviço pago. |
+| Render | Serviço web Free da branch `codex/versao-mobile`, com API Flask e rota `/healthz`. |
+| Supabase | Projeto Free com tabela privada e credencial do banco restrita a leitura e atualização da base. |
 | Vercel | Projeto com diretório raiz `web`, saída `public` e encaminhamento de `/api` para o endereço real do Render. |
 
 Planejamento, relatórios avançados e Assistente estão disponíveis no desktop. O AnotaBot funciona via Telegram com o desktop aberto. [Guia completo de execução e publicação](docs/guia-web.md).

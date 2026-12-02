@@ -19,19 +19,19 @@ flowchart LR
     Celular[Navegador do celular] -->|HTTPS| Vercel[Vercel · interface estática]
     Vercel -->|Reescrita /api| Render[Render · API Flask]
     Render --> Modelo[Regras de lançamentos e cartões]
-    Modelo --> Disco[Disco persistente · XLSX]
+    Modelo --> Banco[Supabase Postgres · XLSX]
 ```
 
 A página pública apresenta o Conta Certa e o formulário de login. A API libera dados e backup somente com uma sessão válida e envia respostas sem cache. O navegador recebe um cookie de sessão HttpOnly com duração de até oito horas. Sair ou reiniciar a API encerra a sessão. A instalação é de uso pessoal e tem um usuário e uma base. O XLSX é gravado por substituição atômica, com trava durante a leitura e a escrita de operações.
 
 ## Publicar no Render e na Vercel
 
-1. No Render, crie um **Blueprint** apontando para este repositório. O [render.yaml](../render.yaml) configura a API, o health check `/healthz`, a chave aleatória e o disco persistente de 1 GB em `/var/data`. O disco requer um serviço pago. [Documentação de Blueprints](https://render.com/docs/blueprint-spec) · [Discos persistentes](https://render.com/docs/disks).
-2. Após o Render concluir o deploy, copie o host real do serviço e substitua o host de exemplo em [web/vercel.json](../web/vercel.json). Mantenha o caminho `/api/:path*`. [Reescritas na Vercel](https://vercel.com/docs/routing/rewrites).
-3. Na Vercel, importe o repositório e selecione **web** como *Root Directory*. Use o preset **Other**. O diretório de saída `public` e a reescrita da API já estão definidos no arquivo de configuração.
-4. Abra o endereço HTTPS da Vercel no celular. Entre com o usuário `admin` e use o valor de `CONTA_CERTA_CHAVE` do Render como senha. Para escolher outro usuário, defina `CONTA_CERTA_USUARIO` no Render. Guarde a senha num gerenciador de senhas. O repositório e a Vercel precisam apenas do endereço público da API.
+1. Crie um projeto Free no Supabase e aplique a [migração da base](../supabase/migrations/202612020001_base_operacional.sql). Configure uma senha aleatória para o papel `conta_certa_app`. Use o host **Session pooler** informado no painel do projeto, porta 5432, usuário `conta_certa_app.<referência-do-projeto>` e TLS com verificação de certificado. [Conexão Postgres no Supabase](https://supabase.com/docs/guides/database/connecting-to-postgres).
+2. No Render, implante a branch `codex/versao-mobile` com plano Free. O [render.yaml](../render.yaml) descreve a API, a rota `/healthz` e as variáveis. Configure a URL do banco em `CONTA_CERTA_DATABASE_URL` como segredo no Render. O serviço pode demorar cerca de um minuto para acordar após ficar ocioso. O Supabase Free pode pausar por inatividade. [Render Free](https://render.com/docs/free) · [Supabase Free](https://supabase.com/pricing).
+3. Em [web/vercel.json](../web/vercel.json), aponte a reescrita de `/api/:path*` para o serviço no Render. Na Vercel, importe a branch mobile com diretório raiz **web** e preset **Other**. [Reescritas na Vercel](https://vercel.com/docs/routing/rewrites).
+4. Abra o endereço HTTPS da Vercel no celular. Entre com o usuário `admin` e use o valor de `CONTA_CERTA_CHAVE` do Render como senha. Para escolher outro usuário, defina `CONTA_CERTA_USUARIO` no Render.
 
-Caso queira começar com a base do desktop, faça um backup e copie o XLSX operacional para `/var/data/conta-certa-web.xlsx` via SCP do Render antes de cadastrar dados pela interface web. Para validar a publicação, use primeiro uma base fictícia e confirme o login, a gravação e o download pelo botão **Baixar backup XLSX**. [Transferência de arquivos no Render](https://render.com/docs/disks#transfer-files-to-and-from-your-disk).
+A base hospedada começa vazia. Use **Baixar backup XLSX** para guardar uma cópia operacional. O histórico do desktop fica na base local até uma importação específica.
 
 ## Testes
 
