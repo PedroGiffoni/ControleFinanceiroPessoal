@@ -86,6 +86,29 @@ class CartoesTest(unittest.TestCase):
         self.assertEqual(sorted(rateio.values()), [33, 33, 34])
         self.assertEqual(rateio, ratear_principal(faturas(parcial)[0]))
 
+    def test_pagamento_direcionado_preserva_rateio_anterior_e_saldo_da_parcela(self):
+        base = self._comprar(self.base, "Compra parcelada", 20_000, 2)
+        base = self._comprar(base, "Outra compra", 20_000)
+        primeira, futura, outra = base.parcelas
+        parcial = self._pagar(base, 6_000, self.vence_em)
+        parcial = self._pagar(parcial, 3_000, self.vence_em, parcela_id=primeira.id)
+        fatura = faturas(parcial)[0]
+        self.assertEqual(ratear_principal(fatura), {primeira.id: 5_000, outra.id: 4_000})
+        self.assertEqual(fatura.saldo_parcela(primeira), 5_000)
+        self.assertEqual(fatura.saldo_centavos, 21_000)
+        with self.assertRaisesRegex(ValueError, "saldo da parcela"):
+            self._pagar(parcial, 5_001, self.vence_em, parcela_id=primeira.id)
+        with self.assertRaisesRegex(ValueError, "Parcela da fatura"):
+            self._pagar(parcial, 1, self.vence_em, parcela_id=futura.id)
+        with self.assertRaisesRegex(ValueError, "parcela específica"):
+            mover_parcela(parcial, primeira.id, futura.vencimento, manter_credito=True)
+        quitada = self._pagar(parcial, 21_000, self.vence_em)
+        self.assertEqual(ratear_principal(faturas(quitada)[0]), {primeira.id: 10_000, outra.id: 20_000})
+        with TemporaryDirectory() as pasta:
+            repo = Repositorio(Path(pasta) / "teste.xlsx")
+            repo.salvar(parcial)
+            self.assertEqual(repo.carregar(), parcial)
+
     def test_movimentacao_solo_e_seguinte_preserva_origem_e_bloqueia_excedente(self):
         base = self._comprar(self.base, "Compra", 60_000, 3)
         id_primeira = base.parcelas[0].id

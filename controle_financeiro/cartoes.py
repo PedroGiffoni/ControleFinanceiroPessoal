@@ -63,6 +63,7 @@ class PagamentoFatura:
     multa_centavos: int = 0
     desconto_centavos: int = 0
     motivo: str = ""
+    parcela_id: str = ""
 
     @property
     def total_centavos(self) -> int:
@@ -109,6 +110,9 @@ class Fatura:
         if self.principal_pago_centavos:
             return "Em fatura parcialmente paga"
         return "A pagar"
+
+    def saldo_parcela(self, parcela: ParcelaCartao) -> int:
+        return parcela.valor_centavos - ratear_principal(self)[parcela.id] - self.coberturas.get(parcela.id, 0)
 
 
 def _mes(data: date, meses: int, dia: int) -> date:
@@ -268,6 +272,7 @@ def registrar_pagamento(
     multa_centavos: int = 0,
     desconto_centavos: int = 0,
     motivo: str = "",
+    parcela_id: str = "",
 ) -> Base:
     fatura = next(
         (fatura for fatura in faturas(base, horizonte=vencimento)
@@ -280,6 +285,10 @@ def registrar_pagamento(
         raise ValueError("A baixa do saldo restante deve ter data a partir da renegociação.")
     if principal_centavos <= 0:
         raise ValueError("Informe o valor do principal baixado.")
+    if parcela_id:
+        parcela = _buscar(fatura.parcelas, parcela_id, "Parcela da fatura")
+        if principal_centavos > fatura.saldo_parcela(parcela):
+            raise ValueError("O principal supera o saldo da parcela.")
     if principal_centavos > fatura.saldo_centavos:
         raise ValueError("O principal supera o saldo da fatura. Revise o valor antes de registrar.")
     if min(juros_centavos, multa_centavos, desconto_centavos) < 0 or desconto_centavos > principal_centavos:
@@ -289,8 +298,9 @@ def registrar_pagamento(
         raise ValueError("Informe o motivo dos juros, da multa ou do desconto.")
     pagamento = PagamentoFatura(
         uuid4().hex, cartao_id, vencimento, data_pagamento,
-        principal_centavos, juros_centavos, multa_centavos, desconto_centavos, motivo,
+        principal_centavos, juros_centavos, multa_centavos, desconto_centavos, motivo, parcela_id,
     )
+    _validar_baixas_direcionadas(replace(fatura, pagamentos=(*fatura.pagamentos, pagamento)))
     compras, _ = compras_e_parcelas(base, vencimento)
     existentes = {item.id for item in base.compras}
     fixadas = [item for item in fatura.parcelas if item.compra_id not in existentes]
@@ -299,25 +309,69 @@ def registrar_pagamento(
                    parcelas=[*base.parcelas, *fixadas])
 
 
-def ratear_principal(fatura: Fatura) -> dict[str, int]:
+def ratear_principal(fatura: Fatura, *, validar_direcionados: bool = False) -> dict[str, int]:
     pagos = {item.parcela_id: item.pago_centavos for item in fatura.vinculos}
     pagos_antes = fatura.vinculos[-1].principal_fatura_centavos if fatura.vinculos else 0
     cobertos = fatura.coberturas
-    limites = {p.id: p.valor_centavos - pagos.get(p.id, 0) - cobertos.get(p.id, 0) for p in fatura.parcelas}
+    pagos = {p.id: pagos.get(p.id, 0) for p in fatura.parcelas}
+    limites = {p.id: p.valor_centavos - pagos[p.id] - cobertos.get(p.id, 0) for p in fatura.parcelas}
+    geral = 0
+    for pagamento in fatura.pagamentos:
+        anterior = min(pagos_antes, pagamento.principal_centavos)
+        pagos_antes -= anterior
+        principal = pagamento.principal_centavos - anterior
+        if not principal:
+            continue
+        alvo = pagamento.parcela_id
+        if not alvo:
+            geral += principal
+            continue
+        _distribuir_principal(fatura.parcelas, limites, pagos, geral)
+        geral = 0
+        aplicado = min(principal, limites.get(alvo, 0))
+        if validar_direcionados and aplicado != principal:
+            raise ValueError("A alteração compromete um pagamento registrado para uma parcela específica.")
+        if aplicado:
+            pagos[alvo] += aplicado
+            limites[alvo] -= aplicado
+    _distribuir_principal(fatura.parcelas, limites, pagos, geral)
+    return pagos
+
+
+def _distribuir_principal(
+    parcelas: tuple[ParcelaCartao, ...], limites: dict[str, int], pagos: dict[str, int], principal: int,
+) -> None:
     total = sum(limites.values())
-    principal = min(max(0, fatura.principal_pago_centavos - pagos_antes), total)
-    if not total:
-        return {p.id: pagos.get(p.id, 0) for p in fatura.parcelas}
+    principal = min(principal, total)
+    if not principal:
+        return
     rateio = {}
     sobras = []
-    for parcela in fatura.parcelas:
+    for parcela in parcelas:
         rateio[parcela.id], resto = divmod(limites[parcela.id] * principal, total)
         if resto:
             sobras.append((-resto, parcela.compra_id, parcela.numero, parcela.id))
     falta = principal - sum(rateio.values())
     for _, _, _, id_parcela in sorted(sobras)[:falta]:
         rateio[id_parcela] += 1
-    return {id_parcela: valor + pagos.get(id_parcela, 0) for id_parcela, valor in rateio.items()}
+    for id_parcela, valor in rateio.items():
+        pagos[id_parcela] += valor
+        limites[id_parcela] -= valor
+
+
+def _validar_baixas_direcionadas(fatura: Fatura) -> None:
+    datas_direcionadas = [p.data_pagamento for p in fatura.pagamentos if p.parcela_id]
+    if not datas_direcionadas:
+        return
+    primeira = min(datas_direcionadas)
+    # Os relatórios também calculam o rateio usando apenas pagamentos efetivados até a data de corte.
+    for data in {p.data_pagamento for p in fatura.pagamentos if p.data_pagamento >= primeira}:
+        corte = replace(
+            fatura,
+            pagamentos=tuple(p for p in fatura.pagamentos if p.data_pagamento <= data),
+            vinculos=tuple(v for v in fatura.vinculos if v.data <= data),
+        )
+        ratear_principal(corte, validar_direcionados=True)
 
 
 class ExcedenteFatura(ValueError):
@@ -332,6 +386,8 @@ def _validar_correcao(base: Base, nova: Base, manter_credito: bool) -> Base:
         item = propostas_por_chave.get(chave)
         if item is None or {p.id: p for p in anterior.parcelas} != {p.id: p for p in item.parcelas}:
             raise ValueError("Esta fatura está vinculada a um acordo. Preserve as parcelas de origem.")
+    for fatura in propostas:
+        _validar_baixas_direcionadas(fatura)
     if manter_credito:
         return nova
     creditos = {(item.cartao_id, item.vencimento): item.credito_centavos for item in faturas(base)}
@@ -429,7 +485,7 @@ def lancamentos_cartao(base: Base, *, ate: date | None = None, horizonte: date |
             coberto = coberturas.get(parcela.id, 0)
             restante = parcela.valor_centavos - rateio[parcela.id] - coberto
             status = ("Parcialmente renegociada" if restante else "Renegociada") if coberto else (
-                "Pago" if not restante else "Em fatura parcialmente paga" if fatura.principal_pago_centavos else "A pagar"
+                "Pago" if not restante else "Em fatura parcialmente paga" if rateio[parcela.id] else "A pagar"
             )
             lancamentos.append(Lancamento(
                 id=parcela.id, tipo="Despesa", descricao=descricao, data=fatura.vencimento,

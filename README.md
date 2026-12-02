@@ -8,6 +8,8 @@
 
 O Conta Certa é um aplicativo de desktop para organizar o orçamento pessoal, acompanhar receitas e despesas e conferir o que já entrou ou saiu do caixa. O fluxo mensal reúne saldo, projeção e lançamentos. O dashboard permite comparar entradas, saídas e categorias. Depois de instalado, o aplicativo funciona offline com uma base XLSX local.
 
+A versão web tem uma interface responsiva para acompanhar lançamentos e cartões pelo celular. Ela usa as mesmas regras de cálculo e o mesmo formato de base XLSX. Consulte o [guia da versão web](docs/guia-web.md) para executar localmente ou publicar a interface na Vercel e a API no Render.
+
 [Repositório](https://github.com/PedroGiffoni/ControleFinanceiroPessoal) · [Guia de instalação no Windows](GUIA-WINDOWS.md) · [Problemas e sugestões](https://github.com/PedroGiffoni/ControleFinanceiroPessoal/issues)
 
 ## Sumário
@@ -17,6 +19,7 @@ O Conta Certa é um aplicativo de desktop para organizar o orçamento pessoal, a
 - [Identidade visual](#identidade-visual)
 - [Funcionalidades](#funcionalidades)
 - [Instalação e execução](#instalação-e-execução)
+- [Versão web para celular](#versão-web-para-celular)
 - [Como usar](#como-usar)
 - [Arquitetura](#arquitetura)
 - [Testes e empacotamento](#testes-e-empacotamento)
@@ -76,7 +79,7 @@ O monograma combina o **C** de Conta Certa com um sinal de conferência dourado,
 | Área | O que você pode fazer |
 | --- | --- |
 | Fluxo de caixa | Cadastrar e editar lançamentos, alterar a forma de pagamento, registrar baixas e consultar a projeção mensal. |
-| Cartões | Cadastrar cartões, lançar compras parceladas, consultar faturas e registrar pagamentos parciais com rateio. |
+| Cartões | Cadastrar cartões, lançar compras parceladas, consultar faturas e registrar pagamentos na fatura ou em uma parcela específica. |
 | Recorrências | Agendar receitas e despesas mensais, ajustar uma ocorrência ou atualizar as seguintes. |
 | Dashboard | Consultar períodos diários, mensais e anuais, comparar anos e ver valores por categoria e juros. |
 | Planejamento | Definir limites por categoria, projetar o saldo diariamente, organizar contas e conciliar extratos OFX ou CSV. |
@@ -108,6 +111,17 @@ Em desenvolvimento, a base padrão fica em `dados/Controle Financeiro.xlsx`. Par
 ```
 
 O executável instalado usa o diretório local do usuário quando o atalho não indica uma base. A execução padrão dispensa chaves e variáveis de ambiente. Consulte o [guia do Windows](GUIA-WINDOWS.md) para instalação por usuário, atualização e backup.
+
+## Versão web para celular
+
+| Área | Disponível no navegador |
+| --- | --- |
+| Visão mensal | Configuração do saldo inicial e consulta ao saldo disponível, ao caixa projetado e aos movimentos do mês. |
+| Lançamentos | Cadastro de receitas e despesas e registro da baixa. |
+| Cartões | Cadastro de cartões e compras parceladas, consulta de faturas e baixa pelo valor escolhido em uma parcela ou na fatura inteira. |
+| Backup | Download da base operacional em XLSX. |
+
+A interface usa HTML, CSS e JavaScript, com uma API Flask e persistência em uma instância com disco no Render. A configuração de hospedagem está no repositório e a publicação depende de configurar o endereço da API no projeto Vercel. Planejamento, relatórios avançados e assistente estão disponíveis no desktop. [Execução, testes e publicação](docs/guia-web.md).
 
 ## Como usar
 

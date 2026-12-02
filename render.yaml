@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: conta-certa-api
+    runtime: python
+    plan: 0.5c-512mb
+    buildCommand: pip install -r requirements-web.txt
+    startCommand: gunicorn --bind 0.0.0.0:$PORT --workers 1 --threads 4 'controle_financeiro.web:criar_app()'
+    healthCheckPath: /healthz
+    disk:
+      name: conta-certa-dados
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: CONTA_CERTA_CHAVE
+        generateValue: true
+      - key: CONTA_CERTA_BASE
+        value: /var/data/conta-certa-web.xlsx

@@ -172,7 +172,10 @@ def _ler_registros(planilha, modelo, colunas_originais: int | None = None):
     if modelo is Lancamento and colunas_originais is None and cabecalho in (colunas[:-1], colunas[:-2], colunas[:-3]):
         colunas_originais = len(cabecalho)
         colunas = cabecalho
-    if colunas_originais is None and colunas[-1:] == ("cartao_id",) and cabecalho == colunas[:-1]:
+    coluna_nova = colunas[-1:] == ("cartao_id",) or (
+        planilha.title == "Pagamentos de fatura" and colunas[-1:] == ("parcela_id",)
+    )
+    if colunas_originais is None and coluna_nova and cabecalho == colunas[:-1]:
         colunas_originais = len(cabecalho)
         colunas = cabecalho
     if cabecalho != colunas:

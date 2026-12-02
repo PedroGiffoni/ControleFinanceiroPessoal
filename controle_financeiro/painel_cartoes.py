@@ -31,6 +31,7 @@ from .cartoes import (
     CompraCartao,
     ExcedenteFatura,
     Fatura,
+    ParcelaCartao,
     cartao_na_data,
     compras_e_parcelas,
     editar_compra,
@@ -167,15 +168,18 @@ class PainelFaturas(QWidget):
         self.mover.clicked.connect(self._form_mover)
         acoes.addWidget(self.mover)
         acoes.addStretch()
+        self.pagar_parcela = QPushButton("Pagar parcela")
+        self.pagar_parcela.clicked.connect(self._form_pagamento_parcela)
+        acoes.addWidget(self.pagar_parcela)
         self.pagar = QPushButton("Registrar pagamento")
-        self.pagar.clicked.connect(self._form_pagamento)
+        self.pagar.clicked.connect(lambda: self._form_pagamento())
         acoes.addWidget(self.pagar)
         layout.addLayout(acoes)
 
         self.rotulo_pagamentos = QLabel("Pagamentos da fatura")
         layout.addWidget(self.rotulo_pagamentos)
         self.pagamentos = _tabela(
-            ("Data efetiva", "Desembolso", "Principal baixado", "Juros", "Multa", "Desconto", "Motivo"), 6,
+            ("Data efetiva", "Desembolso", "Principal baixado", "Juros", "Multa", "Desconto", "Motivo", "Parcela"), 6,
         )
         self.pagamentos.setAccessibleName("Pagamentos por data efetiva")
         layout.addWidget(self.pagamentos, 2)
@@ -293,11 +297,14 @@ class PainelFaturas(QWidget):
                     _moeda(parcela.valor_centavos), _moeda(rateio[parcela.id]), _moeda(compra.valor_centavos),
                     _moeda(saldos[compra.id]),
                 ))
+            por_id = {parcela.id: parcela for parcela in fatura.parcelas}
             for pagamento in sorted(fatura.pagamentos, key=lambda item: item.data_pagamento):
+                parcela = por_id.get(pagamento.parcela_id)
+                destino = f"{compras[parcela.compra_id].descricao} ({parcela.numero})" if parcela else "Fatura"
                 pagamentos.append((
                     _data(pagamento.data_pagamento), _moeda(pagamento.total_centavos),
                     _moeda(pagamento.principal_centavos), _moeda(pagamento.juros_centavos),
-                    _moeda(pagamento.multa_centavos), _moeda(pagamento.desconto_centavos), pagamento.motivo,
+                    _moeda(pagamento.multa_centavos), _moeda(pagamento.desconto_centavos), pagamento.motivo, destino,
                 ))
         else:
             self.resumo.setText(
@@ -313,10 +320,15 @@ class PainelFaturas(QWidget):
         self._atualizar_acoes()
 
     def _atualizar_acoes(self, *_: int) -> None:
-        selecionada = 0 <= self.itens.currentRow() < len(self.parcelas_visiveis)
-        selecionada = selecionada and not serie_assinatura(self.parcelas_visiveis[self.itens.currentRow()].compra_id)
-        self.editar_compra.setEnabled(selecionada)
-        self.mover.setEnabled(selecionada)
+        linha = self.itens.currentRow()
+        parcela = self.parcelas_visiveis[linha] if 0 <= linha < len(self.parcelas_visiveis) else None
+        fatura = self._fatura_atual()
+        self.pagar_parcela.setEnabled(
+            fatura is not None and parcela is not None and fatura.saldo_parcela(parcela) > 0
+        )
+        editavel = parcela is not None and not serie_assinatura(parcela.compra_id)
+        self.editar_compra.setEnabled(editavel)
+        self.mover.setEnabled(editavel)
 
     def _formulario(
         self,
@@ -475,12 +487,21 @@ class PainelFaturas(QWidget):
             resolver_excedente=lambda: candidato(True),
         )
 
-    def _form_pagamento(self) -> None:
+    def _form_pagamento_parcela(self) -> None:
+        linha = self.itens.currentRow()
+        if 0 <= linha < len(self.parcelas_visiveis):
+            self._form_pagamento(self.parcelas_visiveis[linha])
+
+    def _form_pagamento(self, parcela: ParcelaCartao | None = None) -> None:
         fatura = self._fatura_atual()
         if fatura is None:
             return
         efetuado = _campo_data(date.today())
-        principal = _campo_moeda(fatura.saldo_centavos)
+        saldo = fatura.saldo_parcela(parcela) if parcela else fatura.saldo_centavos
+        if saldo <= 0:
+            return
+        principal = _campo_moeda(saldo if parcela is None else 0)
+        principal.setMaximum(saldo / 100)
         juros = _campo_moeda()
         multa = _campo_moeda()
         desconto = _campo_moeda()
@@ -494,9 +515,19 @@ class PainelFaturas(QWidget):
         for campo in (principal, juros, multa, desconto):
             campo.valueChanged.connect(atualizar_desembolso)
         atualizar_desembolso()
+        titulo = f"Pagamento da fatura de {_data(fatura.vencimento)}"
+        campos = []
+        if parcela:
+            compras, _ = compras_e_parcelas(self.base, self.horizonte)
+            compra = compras[parcela.compra_id]
+            titulo = "Pagamento de parcela"
+            campos.extend([
+                ("Parcela", QLabel(f"{compra.descricao} ({parcela.numero}/{compra.quantidade_parcelas})")),
+                ("Saldo da parcela", QLabel(_moeda(saldo))),
+            ])
         self._formulario(
-            f"Pagamento da fatura de {_data(fatura.vencimento)}",
-            [("Data efetiva", efetuado), ("Principal baixado", principal), ("Juros", juros),
+            titulo,
+            campos + [("Data efetiva", efetuado), ("Principal baixado", principal), ("Juros", juros),
              ("Multa", multa), ("Desconto", desconto), ("Motivo do ajuste", motivo),
              ("Desembolso", desembolso)],
             lambda: registrar_pagamento(
@@ -504,6 +535,7 @@ class PainelFaturas(QWidget):
                 data_pagamento=efetuado.date().toPython(), principal_centavos=_centavos(principal),
                 juros_centavos=_centavos(juros), multa_centavos=_centavos(multa),
                 desconto_centavos=_centavos(desconto), motivo=motivo.text(),
+                parcela_id=parcela.id if parcela else "",
             ),
         )
 
