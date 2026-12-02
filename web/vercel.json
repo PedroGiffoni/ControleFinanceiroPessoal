@@ -8,7 +8,7 @@
     { "source": "/conta", "destination": "/index.html" },
     {
       "source": "/api/:path*",
-      "destination": "https://SUBSTITUA-PELO-HOST-DO-RENDER.onrender.com/api/:path*"
+      "destination": "https://conta-certa-api-yzmp.onrender.com/api/:path*"
     }
   ],
   "headers": [
